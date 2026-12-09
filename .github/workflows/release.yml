@@ -1,12 +1,15 @@
 # Publica una versió nova de CanalTE Gravacions:
 #  - l'instal·lador de Windows a Releases (les apps instal·lades l'agafen soles)
 #  - la versió web / mòbil a GitHub Pages
-# Es llança en pujar una etiqueta v* o a mà (Actions → Publicar versió → Run workflow).
+# Es llança sol quan canvia la versió de package.json a main, en pujar una etiqueta v*,
+# o a mà (Actions → Publicar versió → Run workflow).
 name: Publicar versió
 
 on:
   push:
     tags: ['v*']
+    branches: [main]
+    paths: ['package.json', '.github/workflows/release.yml']
   workflow_dispatch:
 
 permissions:

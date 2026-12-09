@@ -31,7 +31,7 @@ Calendari **només de lectura** de totes les gravacions apuntades a la fulla de 
 
 ## Publicar una versió nova
 1. Puja `version` a `package.json`.
-2. `git tag vX.Y.Z && git push origin vX.Y.Z` (o *Actions → Publicar versió → Run workflow*).
+2. Puja el canvi a `main` (o *Actions → Publicar versió → Run workflow*).
 3. Es crea l'instal·lador a *Releases* i es publica la web a GitHub Pages. Les apps s'actualitzen soles.
 
 ## Desenvolupament
