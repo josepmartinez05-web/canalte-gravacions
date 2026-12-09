@@ -76,6 +76,12 @@ function llegirColleccio_(clau, nom) {
   return out;
 }
 
+// Text que ve de l'app: mai com a fórmula (un text que comenci per = + - @ la fulla l'executaria)
+function text_(t) {
+  t = String(t == null ? '' : t).replace(/[\r\n]+/g, ' ').slice(0, 250);
+  return /^[=+\-@\t]/.test(t) ? "'" + t : t;
+}
+
 function quan_(ts) {
   if (!ts) return '';
   return Utilities.formatDate(new Date(ts), 'Europe/Madrid', 'd/M HH:mm');
@@ -109,8 +115,8 @@ function actualitzar() {
     var m = marques[g.id];
     var c = canvis[g.id];
     var fila = g.fila - 1;
-    if (m) nou[fila][0] = (m.estat === 'anat' ? '✅ Sí' : '❌ No') + ' – ' + (m.nom || '?') + ' ' + quan_(m.quan);
-    if (c) nou[fila][1] = c.material + ' – ' + (c.nom || '?') + ' ' + quan_(c.quan);
+    if (m) nou[fila][0] = text_((m.estat === 'anat' ? '✅ Sí' : '❌ No') + ' – ' + (m.nom || '?') + ' ' + quan_(m.quan));
+    if (c) nou[fila][1] = text_(c.material + ' – ' + (c.nom || '?') + ' ' + quan_(c.quan));
     var color = String(colors[fila][0] || '').toLowerCase();
     if (g.tipus && /^#[0-9a-f]{6}$/.test(color) && color !== '#ffffff') nou[fila][2] = color;
   });
