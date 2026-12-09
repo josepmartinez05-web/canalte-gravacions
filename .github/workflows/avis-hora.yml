@@ -1,0 +1,51 @@
+# Avís 1 hora abans de cada gravació, a la persona que la té (el seu nom a l'app = columna GRAVA).
+# Fa servir els mateixos secrets que l'avís del matí (FULLA i VAPID_PRIVADA).
+name: Avís 1 hora abans
+
+on:
+  schedule:
+    # Cada 10 minuts de 5:00 a 21:59 UTC (de 6/7 del matí a 11/12 de la nit, hora d'Espanya)
+    - cron: '*/10 5-21 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: avis-hora
+  cancel-in-progress: false
+
+jobs:
+  avis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Què ja s'ha enviat (perquè cada avís arribi només una vegada)
+      - uses: actions/cache/restore@v4
+        with:
+          path: .estat
+          key: avis-hora-${{ github.run_id }}
+          restore-keys: avis-hora-
+      - name: Instal·lar web-push
+        run: npm install --prefix "$RUNNER_TEMP/wp" --no-save web-push@3
+      - name: Enviar els avisos
+        env:
+          FULLA: ${{ secrets.FULLA }}
+          VAPID_PRIVADA: ${{ secrets.VAPID_PRIVADA }}
+          NODE_PATH: ${{ runner.temp }}/wp/node_modules
+        run: node scripts/avis-hora.js
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .estat
+          key: avis-hora-${{ github.run_id }}
+      - name: Mantenir l'horari actiu
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/avis-hora.yml/enable" || true

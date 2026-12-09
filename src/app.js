@@ -423,6 +423,7 @@ function renderConfig() {
     ? `<p>${errorFulla ? `<span class="error">⚠️ ${esc(errorFulla)}</span>` : '<span class="ok">✅ Connectada</span>'}${dades ? ` · llegida ${fa(dades.actualitzat)} · ${gravacions().filter(esGravacio).length} gravacions` : ''}</p>
        <p class="suau">L’app mira la fulla cada minut mentre està oberta i cada vegada que hi tornes: els canvis surten sols. No hi escriu mai.</p>`
     : '<p class="error">Encara no has posat l’enllaç de la fulla.</p>';
+  $('#cfgSenseAlies').textContent = cfg.alies ? '' : '⚠️ Posa com surts a la fulla (a «Tu») per rebre l’avís 1 hora abans.';
   pintarAvisos();
   pintarVersio();
 }
@@ -515,8 +516,26 @@ async function revisarAvisEscriptori() {
   const a = D.textAvis(llista, dia);
   window.api.avis(a.titol, a.cos, dia);
 }
+// Ordinador: avís 1 hora abans de les meves gravacions (si l'app està oberta)
+function revisarAvisHora() {
+  if (!hasApi || cfg.avisEscriptori === false || !cfg.alies || !dades) return;
+  const ara = new Date();
+  const dia = avui();
+  const minuts = ara.getHours() * 60 + ara.getMinutes();
+  const fets = llegirLS('ct-avis-hora', {});
+  for (const k of Object.keys(fets)) if (fets[k] !== dia) delete fets[k];
+  for (const g of gravacionsDia(dia, 'meves')) {
+    const h = D.horaInici(g.hora);
+    if (h == null || h - minuts <= 0 || h - minuts > 60 || fets[g.id]) continue;
+    fets[g.id] = dia;
+    const cos = [g.nom || g.tipus, g.lloc && '📍 ' + g.lloc, g.material && '🎒 ' + g.material].filter(Boolean).join('\n');
+    window.api.avis(`⏰ D’aquí ${h - minuts >= 55 ? '1 hora' : h - minuts + ' min'}: ${g.hora}`, cos, dia);
+  }
+  guardarLS('ct-avis-hora', fets);
+}
 if (hasApi) {
   setInterval(revisarAvisEscriptori, 60 * 1000);
+  setInterval(revisarAvisHora, 60 * 1000);
   window.api.onAvisObrir((dia) => anarDia(dia || avui()));
 }
 
@@ -546,7 +565,7 @@ async function activarPush() {
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytesB64(C.vapidPublica) });
     await Nuvol.guardarSub(idSub(sub.endpoint), sub, cfg);
     guardarLS('ct-push', true);
-    reg.showNotification('🔔 Avisos activats', { body: 'Cada matí a les 8 rebràs les gravacions del dia.', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' }).catch(() => {});
+    reg.showNotification('🔔 Avisos activats', { body: 'Cada matí a les 8 rebràs les gravacions del dia, i 1 hora abans de les teves.', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' }).catch(() => {});
     toast('🔔 Avisos activats');
   } catch (e) {
     alert('No s’han pogut activar els avisos: ' + ((e && e.message) || e));
@@ -579,7 +598,7 @@ async function pintarAvisos() {
   if (hasApi) {
     const inici = await window.api.iniciEstat();
     el.innerHTML = `
-      <label class="fila-check"><span>Avís de Windows a les 8 amb les gravacions del dia</span><input type="checkbox" id="avEscriptori" ${cfg.avisEscriptori !== false ? 'checked' : ''} /></label>
+      <label class="fila-check"><span>Avisos de Windows (a les 8 i 1 hora abans de les meves gravacions)</span><input type="checkbox" id="avEscriptori" ${cfg.avisEscriptori !== false ? 'checked' : ''} /></label>
       ${inici === null ? '' : `<label class="fila-check"><span>Obrir l’app en encendre l’ordinador <small>(perquè l’avís arribi encara que no l’obris)</small></span><input type="checkbox" id="avInici" ${inici ? 'checked' : ''} /></label>`}
       <p class="suau">Al mòbil, instal·la l’app i activa-hi els avisos: t’arriben encara que l’ordinador estigui apagat.</p>
       <div class="botons"><button class="btn" id="avProva">Provar l’avís</button></div>`;

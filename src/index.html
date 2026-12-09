@@ -84,12 +84,14 @@
         <div class="panell">
           <h2>👤 Tu</h2>
           <label>El teu nom <small>(surt a les marques «Hi hem anat»)</small><input id="cfgNom" maxlength="60" placeholder="Ex.: Josep Martínez" /></label>
-          <label>Com surts a la fulla, columna GRAVA <small>(per a «Només les meves»; si en són diversos, separa’ls amb comes)</small><input id="cfgAlies" maxlength="120" placeholder="Ex.: Martinez, Josep" /></label>
+          <label>Com surts a la fulla, columna GRAVA <small>(per a «Només les meves» i l’avís 1 hora abans; si en són diversos, separa’ls amb comes)</small><input id="cfgAlies" maxlength="120" placeholder="Ex.: Martinez, Josep" /></label>
         </div>
 
         <div class="panell">
-          <h2>🔔 Avís cada matí</h2>
+          <h2>🔔 Avisos al mòbil</h2>
           <p class="suau">Cada dia a les <b>8 del matí</b> t’arriba un avís amb les gravacions del dia.</p>
+          <p class="suau">I <b>1 hora abans</b> de cada gravació teva, un altre avís amb el lloc i el material. Funciona si a «Com surts a la fulla» hi ha el nom tal com surt a la columna GRAVA.</p>
+          <p class="error" id="cfgSenseAlies"></p>
           <div id="cfgAvisos"></div>
           <label class="fila-check"><span>Avisa’m de</span>
             <select id="cfgFiltre"><option value="totes">totes les gravacions del dia</option><option value="meves">només les meves</option></select>

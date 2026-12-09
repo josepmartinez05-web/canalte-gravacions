@@ -179,6 +179,16 @@
     return `${NOMS_DIA[d.getDay()]} ${d.getDate()} ${NOMS_MES_DE[d.getMonth()]}${ambAny ? ' de ' + d.getFullYear() : ''}`;
   }
 
+  // Hora d'inici en minuts des de mitjanit ("16.45h" -> 1005, "10-10:30 h" -> 600). Sense hora clara: null
+  function horaInici(hora) {
+    const m = String(hora || '').match(/(\d{1,2})(?:\s*[:.,'h]\s*(\d{2}))?/i);
+    if (!m) return null;
+    const h = +m[1];
+    const mi = m[2] ? +m[2] : 0;
+    if (h > 23 || mi > 59) return null;
+    return h * 60 + mi;
+  }
+
   // Text de l'avís del matí
   function textAvis(llista, dia) {
     const grav = llista.filter((g) => !g.nota && !g.cancellat);
@@ -193,5 +203,5 @@
     return { titol, cos, dia, tag: 'canalte-' + dia, total: grav.length };
   }
 
-  return { MESOS, NOMS_MES, NOMS_DIA, idFulla, urlCSV, dataDe, llegirCSV, llegirFulla, esMeva, normal, hash, clauFulla, iso, deIso, sumaDies, avuiMadrid, dataLlarga, textAvis, pad };
+  return { MESOS, NOMS_MES, NOMS_DIA, idFulla, urlCSV, dataDe, llegirCSV, llegirFulla, esMeva, normal, hash, clauFulla, horaInici, iso, deIso, sumaDies, avuiMadrid, dataLlarga, textAvis, pad };
 });
