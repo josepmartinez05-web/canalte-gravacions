@@ -96,7 +96,8 @@
     const vistos = new Map();
     let dataActual = null;
     let ordre = 0;
-    for (const f of files) {
+    for (let numFila = 0; numFila < files.length; numFila++) {
+      const f = files[numFila];
       const c = (n) => net(f[n]);
       const a = c(0);
       const capcalera = /▶/.test(a) || (/^\s*(dilluns|dimarts|dimecres|dijous|divendres|dissabte|diumenge)\b/i.test(a) && dataDe(a));
@@ -124,6 +125,7 @@
       g.nota = !g.hora && !g.lloc && !g.grava && !g.tipus; // text apuntat al dia, no és una gravació
       g.cancellat = /cancel[·.l]*at|anul[·.l]*at|suspès|suspes/i.test([g.nom, g.observacions, g.hora].join(' '));
       g.ordre = ordre++;
+      g.fila = numFila + 1; // número de fila a la fulla (1 = primera)
       const base = hash([g.data, normal(g.nom) || normal(g.hora + ' ' + g.grava + ' ' + g.observacions)].join('|'));
       const n = (vistos.get(base) || 0) + 1;
       vistos.set(base, n);

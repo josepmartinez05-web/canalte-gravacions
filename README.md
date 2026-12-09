@@ -47,3 +47,9 @@ npm run build:web         # web a dist-web/
 npm run build:firebase    # regenerar src/vendor/firebase.js
 node scripts/prova-dades.js fulla.csv   # provar el lector amb un CSV de la fulla
 ```
+
+## Columnes «ANAT?» i «CAM CANVIADA» a la fulla (opcional)
+`apps-script/CanalTE-Gravacions.gs` és un script de Google que escriu a la pestanya *Planning Gravacions*
+les marques de l'app (columna J) i les CAM canviades (columna K), cada 10 minuts.
+S'instal·la a la fulla: *Extensions → Apps Script* → enganxar el fitxer → *Desa* → executar `activar`.
+Es genera amb `node scripts/build-apps-script.js` (porta el mateix lector que l'app, `src/dades.js`).
