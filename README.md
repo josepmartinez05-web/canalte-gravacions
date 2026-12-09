@@ -20,7 +20,7 @@ Calendari **només de lectura** de totes les gravacions apuntades a la fulla de 
 
 ## Com funciona
 - L'app llegeix la fulla directament de Google (ha d'estar compartida com «Qualsevol persona amb l'enllaç: lector»)
-  en obrir-se i cada 10 minuts. **L'enllaç de la fulla no és al codi**: es posa a l'app la primera vegada
+  cada minut mentre està oberta i cada vegada que s'hi torna (només es redibuixa si ha canviat). **L'enllaç de la fulla no és al codi**: es posa a l'app la primera vegada
   (o ve dins l'enllaç d'invitació).
 - Les marques i els mòbils amb avisos es guarden a Firestore (projecte Firebase de LaProductora),
   dins `canalte/{clau}`, on la clau surt de l'enllaç de la fulla. Regles: `firestore.rules`

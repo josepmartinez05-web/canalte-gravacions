@@ -100,23 +100,39 @@ async function textFulla(id) {
   if (/^\s*<(!doctype|html)/i.test(t)) throw new Error('No es pot obrir la fulla. Ha d’estar compartida com «Qualsevol persona amb l’enllaç: lector».');
   return t;
 }
-async function llegirFulla(manual) {
+// manual: l'ha demanat l'usuari · silenci: revisió automàtica (sense rodeta ni missatges si no canvia res)
+let llegintSilenci = false;
+async function llegirFulla(manual, silenci) {
   if (!cfg.fulla || llegint) return;
   llegint = true;
-  errorFulla = '';
-  $('#btnRefrescar').classList.add('girant');
-  pintarEstat();
+  llegintSilenci = !!silenci && !!dades;
+  if (!llegintSilenci) {
+    errorFulla = '';
+    $('#btnRefrescar').classList.add('girant');
+    pintarEstat();
+  }
+  let canviat = true;
   try {
     const t = await textFulla(cfg.fulla);
-    const r = D.llegirFulla(D.llegirCSV(t));
-    if (!r.gravacions.length) throw new Error('La fulla no té cap gravació. És la fulla correcta?');
-    dades = { fulla: cfg.fulla, gravacions: r.gravacions, dies: r.dies, actualitzat: Date.now() };
-    indexar();
-    if (!guardarLS('ct-dades', dades)) {
-      // massa gran per guardar-ho tot: guardar des de fa 2 mesos
-      const des = D.sumaDies(avui(), -62);
-      guardarLS('ct-dades', { ...dades, gravacions: dades.gravacions.filter((g) => g.data >= des) });
+    const empremta = D.hash(t) + '-' + t.length;
+    if (dades && dades.empremta === empremta) {
+      // la fulla no ha canviat: només apuntar l'hora
+      canviat = false;
+      dades.actualitzat = Date.now();
+    } else {
+      const r = D.llegirFulla(D.llegirCSV(t));
+      if (!r.gravacions.length) throw new Error('La fulla no té cap gravació. És la fulla correcta?');
+      const hiHavia = !!dades;
+      dades = { fulla: cfg.fulla, gravacions: r.gravacions, dies: r.dies, actualitzat: Date.now(), empremta };
+      indexar();
+      if (!guardarLS('ct-dades', dades)) {
+        // massa gran per guardar-ho tot: guardar des de fa 2 mesos
+        const des = D.sumaDies(avui(), -62);
+        guardarLS('ct-dades', { ...dades, gravacions: dades.gravacions.filter((g) => g.data >= des) });
+      }
+      if (hiHavia && !manual) toast('🔄 La fulla ha canviat: calendari actualitzat');
     }
+    errorFulla = '';
     if (manual) toast('✅ Fulla actualitzada');
   } catch (e) {
     errorFulla = String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
@@ -124,15 +140,17 @@ async function llegirFulla(manual) {
     if (manual) toast('⚠️ ' + errorFulla);
   } finally {
     llegint = false;
+    llegintSilenci = false;
     $('#btnRefrescar').classList.remove('girant');
-    pintar();
+    if (canviat || errorFulla || vista === 'config') pintar();
+    else pintarEstat();
   }
 }
 
 function pintarEstat() {
   const el = $('#estat');
   el.classList.toggle('error', !!(errorFulla || marquesError));
-  if (llegint) el.textContent = '⏳ Llegint la fulla…';
+  if (llegint && !llegintSilenci) el.textContent = '⏳ Llegint la fulla…';
   else if (errorFulla) el.textContent = '⚠️ ' + errorFulla + (dades ? ` (dades ${fa(dades.actualitzat)})` : '');
   else if (marquesError) el.textContent = '⚠️ ' + marquesError;
   else if (dades) el.textContent = `Fulla llegida ${fa(dades.actualitzat)} · ${gravacions().filter(esGravacio).length} gravacions`;
@@ -403,7 +421,7 @@ function renderConfig() {
   $('#cfgInvitacio').value = enllacInvitacio();
   $('#cfgFulla').innerHTML = cfg.fulla
     ? `<p>${errorFulla ? `<span class="error">⚠️ ${esc(errorFulla)}</span>` : '<span class="ok">✅ Connectada</span>'}${dades ? ` · llegida ${fa(dades.actualitzat)} · ${gravacions().filter(esGravacio).length} gravacions` : ''}</p>
-       <p class="suau">L’app llegeix la fulla en obrir-se i cada 10 minuts. No hi escriu mai.</p>`
+       <p class="suau">L’app mira la fulla cada minut mentre està oberta i cada vegada que hi tornes: els canvis surten sols. No hi escriu mai.</p>`
     : '<p class="error">Encara no has posat l’enllaç de la fulla.</p>';
   pintarAvisos();
   pintarVersio();
@@ -698,13 +716,16 @@ window.addEventListener('hashchange', () => {
   connectar();
 });
 
-// Tornar a llegir la fulla: cada 10 minuts i en tornar a l'app
-setInterval(() => document.visibilityState === 'visible' && llegirFulla(), 10 * 60 * 1000);
+// Mirar si la fulla ha canviat: cada minut mentre l'app està oberta i cada vegada que es torna a l'app
+setInterval(() => document.visibilityState === 'visible' && llegirFulla(false, true), 60 * 1000);
+// L'hora de "Fulla llegida fa…" es refresca sola
+setInterval(() => document.visibilityState === 'visible' && !llegint && pintarEstat(), 30 * 1000);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
-  if (!dades || Date.now() - dades.actualitzat > 5 * 60 * 1000) llegirFulla();
+  if (!dades || Date.now() - dades.actualitzat > 20 * 1000) llegirFulla(false, true);
   else pintar();
 });
+window.addEventListener('online', () => llegirFulla(false, true));
 // Canvi de dia amb l'app oberta
 let diaActual = avui();
 setInterval(() => {
