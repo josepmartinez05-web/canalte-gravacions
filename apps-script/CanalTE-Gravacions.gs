@@ -3,6 +3,7 @@
    Escriu a la pestanya "Planning Gravacions", al costat de cada gravació:
      columna J  «ANAT?»        ✅ Sí / ❌ No, qui ho ha marcat i quan (des de l'app)
      columna K  «CAM CANVIADA» la CAM que s'ha posat a l'app, si algú l'ha canviat
+     columna L  (amagada) el color de la cel·la REPOR, perquè l'app el mostri igual
    S'actualitza sol cada 10 minuts. També: menú «CanalTE → Actualitzar ara».
    INSTAL·LAR: Extensions → Apps Script → enganxa aquest fitxer → Desa → tria la funció
    «activar» → Executa → accepta els permisos. Fet.
@@ -14,6 +15,7 @@ var CANALTE = {
   pestanya: 'Planning Gravacions',
   colAnat: 10, // J
   colCam: 11, // K
+  colColor: 12, // L (amagada)
   minuts: 10,
 };
 
@@ -90,15 +92,16 @@ function actualitzar() {
   var canvis = llegirColleccio_(clau, 'canvis');
 
   // Columnes noves si la fulla no en té prou
-  if (full.getMaxColumns() < CANALTE.colCam) full.insertColumnsAfter(full.getMaxColumns(), CANALTE.colCam - full.getMaxColumns());
+  if (full.getMaxColumns() < CANALTE.colColor) full.insertColumnsAfter(full.getMaxColumns(), CANALTE.colColor - full.getMaxColumns());
+  var colors = full.getRange(1, 2, files.length, 1).getBackgrounds();
 
   var n = files.length;
   var nou = [];
-  for (var i = 0; i < n; i++) nou.push(['', '']);
+  for (var i = 0; i < n; i++) nou.push(['', '', '']);
   // Títols (a la fila de QUI / REPOR / HORA…)
   for (var t = 0; t < Math.min(n, 10); t++) {
     if (/^qui$/i.test(String(files[t][0]).trim())) {
-      nou[t] = ['ANAT? (app)', 'CAM CANVIADA (app)'];
+      nou[t] = ['ANAT? (app)', 'CAM CANVIADA (app)', 'color REPOR (app)'];
       break;
     }
   }
@@ -108,14 +111,17 @@ function actualitzar() {
     var fila = g.fila - 1;
     if (m) nou[fila][0] = (m.estat === 'anat' ? '✅ Sí' : '❌ No') + ' – ' + (m.nom || '?') + ' ' + quan_(m.quan);
     if (c) nou[fila][1] = c.material + ' – ' + (c.nom || '?') + ' ' + quan_(c.quan);
+    var color = String(colors[fila][0] || '').toLowerCase();
+    if (g.tipus && /^#[0-9a-f]{6}$/.test(color) && color !== '#ffffff') nou[fila][2] = color;
   });
 
   // Només escriure si ha canviat alguna cosa (no omplir l'historial de versions)
-  var rang = full.getRange(1, CANALTE.colAnat, n, 2);
+  var rang = full.getRange(1, CANALTE.colAnat, n, 3);
   var ara = rang.getDisplayValues();
   var diferent = false;
-  for (var k = 0; k < n && !diferent; k++) if (ara[k][0] !== nou[k][0] || ara[k][1] !== nou[k][1]) diferent = true;
+  for (var k = 0; k < n && !diferent; k++) if (ara[k][0] !== nou[k][0] || ara[k][1] !== nou[k][1] || ara[k][2] !== nou[k][2]) diferent = true;
   if (diferent) rang.setValues(nou);
+  if (!full.isColumnHiddenByUser(CANALTE.colColor)) full.hideColumns(CANALTE.colColor);
   console.log(gravacions.length + ' gravacions · ' + Object.keys(marques).length + ' marques · ' + Object.keys(canvis).length + ' CAM canviades · ' + (diferent ? 'actualitzat' : 'sense canvis'));
 }
 
@@ -242,6 +248,7 @@ function actualitzar() {
         grava: c(5),
         material: c(6),
         observacions: c(7),
+        color: /^#[0-9a-f]{6}$/i.test(c(11)) ? c(11).toLowerCase() : '', // color de la cel·la REPOR (columna L, l'escriu l'script de la fulla)
       };
       if (!g.hora && !g.nom && !g.lloc && !g.grava && !g.material && !g.observacions) continue;
       if (/^qui$/i.test(a) && /^repor/i.test(g.tipus)) continue; // fila de títols repetida
@@ -341,6 +348,29 @@ function actualitzar() {
     });
   }
 
+  // Color habitual de cada tipus de reportatge (com a la fulla), per si encara no hi ha el color exacte
+  const COLORS_TIPUS = [
+    [/finestra/, '#f4cccc'], [/^(cx|c10c)|c10c/, '#ff9900'], [/^bolo|bolo|reportatge|directe|documental|talaia/, '#ffff00'],
+    [/^info|ebre noticies|protagonistes|capsules? (fem )?salut|reel salut|peticio xarxa|fitur|nex /, '#c9daf8'],
+    [/furgoneta|alerta|alarma|revisio cotxe|^180/, '#ff0000'], [/eleccions/, '#d9d9d9'], [/eclips/, '#000000'],
+    [/corporati|capsula ccmo|capsula promocio/, '#ffd966'], [/desti 2030|copate|ccta|ccbe/, '#b6d7a8'], [/delta fusio|partit integre/, '#f1c232'],
+    [/efecte mosaic/, '#d9ead3'], [/se fa saber/, '#b4a7d6'], [/adn urv/, '#cc0000'], [/animals tortosins|reel circ/, '#00ff00'],
+    [/podcast|espot/, '#d9ead3'], [/la cadira/, '#fff2cc'], [/programa|plato/, '#00ffff'],
+  ];
+  function colorTipus(g) {
+    if (g.color && g.color !== '#ffffff') return g.color;
+    const t = normal(g.tipus);
+    if (!t) return '';
+    for (const [re, c] of COLORS_TIPUS) if (re.test(t)) return c;
+    return '';
+  }
+  // Text fosc o blanc segons el color de fons
+  function textSobre(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    const l = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+    return l > 0.6 ? '#1b1b1b' : '#ffffff';
+  }
+
   // Text de l'avís del matí
   function textAvis(llista, dia) {
     const grav = llista.filter((g) => !g.nota && !g.cancellat);
@@ -355,5 +385,5 @@ function actualitzar() {
     return { titol, cos, dia, tag: 'canalte-' + dia, total: grav.length };
   }
 
-  return { MESOS, NOMS_MES, NOMS_DIA, idFulla, urlCSV, dataDe, llegirCSV, llegirFulla, esMeva, normal, hash, clauFulla, horaInici, ubicacions, iso, deIso, sumaDies, avuiMadrid, dataLlarga, textAvis, pad };
+  return { MESOS, NOMS_MES, NOMS_DIA, idFulla, urlCSV, dataDe, llegirCSV, llegirFulla, esMeva, normal, hash, clauFulla, horaInici, ubicacions, colorTipus, textSobre, iso, deIso, sumaDies, avuiMadrid, dataLlarga, textAvis, pad };
 });

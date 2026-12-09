@@ -145,7 +145,7 @@ label input, label select { display: block; width: 100%; margin-top: 6px; font-w
 .grav.cancel .g-nom { text-decoration: line-through; }
 .g-cap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .g-hora { font-family: Montserrat, system-ui, sans-serif; font-weight: 800; font-size: 1.05rem; color: var(--blau-fosc); }
-.g-tipus { background: var(--blau-suau); color: var(--blau-fosc); font-weight: 700; font-size: 12px; padding: 2px 8px; border-radius: 999px; text-transform: uppercase; letter-spacing: .02em; }
+.g-tipus { display: inline-block; line-height: 1.35; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); background: var(--blau-suau); color: var(--blau-fosc); font-weight: 700; font-size: 12px; padding: 2px 8px; border-radius: 999px; text-transform: uppercase; letter-spacing: .02em; }
 .g-cancel { background: var(--vermell-suau); color: var(--vermell); font-weight: 700; font-size: 12px; padding: 2px 8px; border-radius: 999px; }
 .g-nom { font-weight: 700; font-size: 1.02rem; overflow-wrap: anywhere; }
 .g-camps { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 14px; }

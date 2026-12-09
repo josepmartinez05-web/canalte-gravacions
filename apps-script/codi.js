@@ -3,6 +3,7 @@
    Escriu a la pestanya "Planning Gravacions", al costat de cada gravació:
      columna J  «ANAT?»        ✅ Sí / ❌ No, qui ho ha marcat i quan (des de l'app)
      columna K  «CAM CANVIADA» la CAM que s'ha posat a l'app, si algú l'ha canviat
+     columna L  (amagada) el color de la cel·la REPOR, perquè l'app el mostri igual
    S'actualitza sol cada 10 minuts. També: menú «CanalTE → Actualitzar ara».
    INSTAL·LAR: Extensions → Apps Script → enganxa aquest fitxer → Desa → tria la funció
    «activar» → Executa → accepta els permisos. Fet.
@@ -14,6 +15,7 @@ var CANALTE = {
   pestanya: 'Planning Gravacions',
   colAnat: 10, // J
   colCam: 11, // K
+  colColor: 12, // L (amagada)
   minuts: 10,
 };
 
@@ -90,15 +92,16 @@ function actualitzar() {
   var canvis = llegirColleccio_(clau, 'canvis');
 
   // Columnes noves si la fulla no en té prou
-  if (full.getMaxColumns() < CANALTE.colCam) full.insertColumnsAfter(full.getMaxColumns(), CANALTE.colCam - full.getMaxColumns());
+  if (full.getMaxColumns() < CANALTE.colColor) full.insertColumnsAfter(full.getMaxColumns(), CANALTE.colColor - full.getMaxColumns());
+  var colors = full.getRange(1, 2, files.length, 1).getBackgrounds();
 
   var n = files.length;
   var nou = [];
-  for (var i = 0; i < n; i++) nou.push(['', '']);
+  for (var i = 0; i < n; i++) nou.push(['', '', '']);
   // Títols (a la fila de QUI / REPOR / HORA…)
   for (var t = 0; t < Math.min(n, 10); t++) {
     if (/^qui$/i.test(String(files[t][0]).trim())) {
-      nou[t] = ['ANAT? (app)', 'CAM CANVIADA (app)'];
+      nou[t] = ['ANAT? (app)', 'CAM CANVIADA (app)', 'color REPOR (app)'];
       break;
     }
   }
@@ -108,13 +111,16 @@ function actualitzar() {
     var fila = g.fila - 1;
     if (m) nou[fila][0] = (m.estat === 'anat' ? '✅ Sí' : '❌ No') + ' – ' + (m.nom || '?') + ' ' + quan_(m.quan);
     if (c) nou[fila][1] = c.material + ' – ' + (c.nom || '?') + ' ' + quan_(c.quan);
+    var color = String(colors[fila][0] || '').toLowerCase();
+    if (g.tipus && /^#[0-9a-f]{6}$/.test(color) && color !== '#ffffff') nou[fila][2] = color;
   });
 
   // Només escriure si ha canviat alguna cosa (no omplir l'historial de versions)
-  var rang = full.getRange(1, CANALTE.colAnat, n, 2);
+  var rang = full.getRange(1, CANALTE.colAnat, n, 3);
   var ara = rang.getDisplayValues();
   var diferent = false;
-  for (var k = 0; k < n && !diferent; k++) if (ara[k][0] !== nou[k][0] || ara[k][1] !== nou[k][1]) diferent = true;
+  for (var k = 0; k < n && !diferent; k++) if (ara[k][0] !== nou[k][0] || ara[k][1] !== nou[k][1] || ara[k][2] !== nou[k][2]) diferent = true;
   if (diferent) rang.setValues(nou);
+  if (!full.isColumnHiddenByUser(CANALTE.colColor)) full.hideColumns(CANALTE.colColor);
   console.log(gravacions.length + ' gravacions · ' + Object.keys(marques).length + ' marques · ' + Object.keys(canvis).length + ' CAM canviades · ' + (diferent ? 'actualitzat' : 'sense canvis'));
 }

@@ -72,6 +72,11 @@ function enllacos(t) {
     .replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u.length > 40 ? u.slice(0, 37) + '…' : u}</a>`)
     .replace(/(^|[^\d/])((?:\+34 ?)?[6789]\d{2} ?\d{3} ?\d{3})(?!\d)/g, (_, a, n) => `${a}<a href="tel:${n.replace(/ /g, '')}">${n}</a>`);
 }
+// Color de la columna REPOR (com a la fulla)
+function estilTipus(g) {
+  const c = D.colorTipus(g);
+  return c ? ` style="background:${c};color:${D.textSobre(c)}"` : '';
+}
 // Observacions: les línies que són una ubicació s'obren al mapa
 function obsAmbMapa(g) {
   const u = D.ubicacions(g.observacions, g.lloc);
@@ -202,7 +207,7 @@ function targeta(g, ambData) {
   return `<article class="grav ${m ? 'e-' + m.estat : ''} ${g.cancellat ? 'cancel' : ''}">
     <div class="g-cap">
       ${g.hora ? `<span class="g-hora">🕒 ${esc(g.hora)}</span>` : ''}
-      ${g.tipus ? `<span class="g-tipus">${esc(g.tipus)}</span>` : ''}
+      ${g.tipus ? `<span class="g-tipus"${estilTipus(g)}>${esc(g.tipus)}</span>` : ''}
       ${g.cancellat ? '<span class="g-cancel">CANCEL·LAT</span>' : ''}
       ${ambData ? `<span class="suau">${esc(D.dataLlarga(g.data))}</span>` : ''}
     </div>
@@ -292,7 +297,7 @@ function renderMes() {
       ${notaDia(dia) ? `<span class="c-nota" title="${esc(notaDia(dia))}">${esc(notaDia(dia))}</span>` : ''}
       ${llista
         .slice(0, 4)
-        .map((g) => `<span class="c-item" title="${esc([g.hora, g.nom, g.lloc, g.grava].filter(Boolean).join(' · '))}">${punt(g)}${esc(g.hora ? g.hora + ' ' : '')}${esc(g.nom || g.lloc)}</span>`)
+        .map((g) => `<span class="c-item"${D.colorTipus(g) ? ` style="box-shadow:inset 3px 0 0 ${D.colorTipus(g)};padding-left:5px"` : ''} title="${esc([g.hora, g.nom, g.lloc, g.grava].filter(Boolean).join(' · '))}">${punt(g)}${esc(g.hora ? g.hora + ' ' : '')}${esc(g.nom || g.lloc)}</span>`)
         .join('')}
       ${llista.length > 4 ? `<span class="c-mes">+${llista.length - 4} més</span>` : ''}
       <span class="c-punts">${llista.slice(0, 12).map(punt).join('')}</span>
@@ -321,7 +326,7 @@ function renderTaula() {
     }
     const mk = marques[g.id];
     h += `<tr class="${g.cancellat ? 'cancel' : ''}">
-      <td>${esc(g.hora)}</td><td>${esc(g.tipus)}</td><td class="tema">${enllacos(g.nom)}${g.cancellat ? ' <span class="g-cancel">CANCEL·LAT</span>' : ''}</td>
+      <td>${esc(g.hora)}</td><td>${g.tipus ? `<span class="g-tipus"${estilTipus(g)}>${esc(g.tipus)}</span>` : ''}</td><td class="tema">${enllacos(g.nom)}${g.cancellat ? ' <span class="g-cancel">CANCEL·LAT</span>' : ''}</td>
       <td>${esc(g.lloc)}</td><td>${esc(g.grava)}</td><td>${esc(g.apuntat)}</td><td class="mat">${blocMaterial(g)}</td><td class="obs">${obsAmbMapa(g)}</td>
       <td class="anat"><select data-id="${esc(g.id)}" class="${mk ? mk.estat : ''}" aria-label="Hi hem anat?">
         <option value="">—</option><option value="anat" ${mk && mk.estat === 'anat' ? 'selected' : ''}>✅ Sí</option><option value="noanat" ${mk && mk.estat === 'noanat' ? 'selected' : ''}>❌ No</option>
