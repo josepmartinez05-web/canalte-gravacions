@@ -265,3 +265,14 @@ label input, label select { display: block; width: 100%; margin-top: 6px; font-w
 @media (min-width: 761px) {
   .c-punts { display: none; }
 }
+
+/* Ubicacions de les observacions i canvi de CAM */
+a.mapa { color: var(--blau-fosc); text-decoration: underline dotted; text-underline-offset: 3px; }
+a.mapa:hover { text-decoration-style: solid; }
+.btn-cam {
+  font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; margin-left: 4px;
+  background: var(--blau-suau); color: var(--blau-fosc); border: 0; border-radius: 999px; padding: 2px 9px; vertical-align: 1px;
+}
+.btn-cam:hover { background: var(--blau); color: #fff; }
+small.canviat { display: block; color: #a86d00; font-size: 12px; margin-top: 2px; }
+.taula td.mat { min-width: 140px; }

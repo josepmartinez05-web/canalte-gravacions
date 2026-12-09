@@ -189,6 +189,33 @@
     return h * 60 + mi;
   }
 
+  // Línies de les observacions que són una ubicació (per obrir-les al mapa).
+  // Torna, per a cada línia, el text a buscar al mapa o null.
+  const ETIQUETA_LLOC = /^\s*(lloc|localitzacio|ubicacio|adreca|direccio|on)\s*:\s*/;
+  const PARAULES_LLOC = /(^|[^a-z])(carrer|c\/|c\.|avinguda|avda|av\.|placa|pl\.|passeig|cami|carretera|ctra|poligon|sala|salo|ajuntament|pavello|poliesportiu|pista|escola|institut|col.?legi|parc|esglesia|ermita|teatre|auditori|casal|ateneu|centre|mercat|port|platja|biblioteca|museu|hotel|restaurant|camp|piscina|convent|castell|edifici|local|nau|celler|cooperativa|residencia|hospital|cap|seu|consell|llotja|estacio|rambla|recinte|firal|embarcador|oficina|comissaria|memorial|zona|exterior|davant|pati|espai|torre|moli|pont|riu|carpa|associacio|fundacio|club|finca|mas|urbanitzacio|barri)([^a-z]|$)|\b\d{5}\b/;
+  const NO_LLOC = /^(contacte|tel|telefon|gravacio|comunicat|nota|la finestra|material|horari|programa|realitzacio)\b|agafar|gravar|portar|pendent|cancel|tenim|intentar|aprofit|avisar|trucar|preguntar|recorda|muntatge|montatge|no cal|calen|haura|farem|fara |ens fan|comenca|començarà/;
+  function ubicacions(observacions, poble) {
+    const linies = String(observacions || '').split('\n');
+    const reals = linies.filter((l) => l.trim());
+    return linies.map((l) => {
+      let t = l.replace(/https?:\/\/\S+/g, '').replace(/[-–:·\s]+$/, '').trim();
+      if (t.length < 3 || t.length > 140) return null;
+      const n = normal(t.replace(/\//g, ' / ')) + ' ' + t.toLowerCase();
+      const ambEtiqueta = ETIQUETA_LLOC.test(normal(t).replace(/ /, ' ') + ' ') || /^\s*(lloc|localització|ubicació|adreça|direcció)\s*:/i.test(t);
+      if (ambEtiqueta) t = t.replace(/^[^:]*:\s*/, '');
+      else {
+        if (NO_LLOC.test(normal(t))) return null;
+        if (/[6789]\d{2} ?\d{3} ?\d{3}|[6789]\d{2} \d{2} \d{2} \d{2}/.test(t)) return null; // telèfons
+        const sola = reals.length === 1 && t.length <= 60 && t.split(' ').length <= 7;
+        if (!PARAULES_LLOC.test(n) && !sola) return null;
+      }
+      t = t.replace(/[-–.\s]+$/, '').trim();
+      if (t.length < 3) return null;
+      const p = String(poble || '').trim();
+      return p && p !== '??' && !normal(t).includes(normal(p)) ? `${t}, ${p}` : t;
+    });
+  }
+
   // Text de l'avís del matí
   function textAvis(llista, dia) {
     const grav = llista.filter((g) => !g.nota && !g.cancellat);
@@ -203,5 +230,5 @@
     return { titol, cos, dia, tag: 'canalte-' + dia, total: grav.length };
   }
 
-  return { MESOS, NOMS_MES, NOMS_DIA, idFulla, urlCSV, dataDe, llegirCSV, llegirFulla, esMeva, normal, hash, clauFulla, horaInici, iso, deIso, sumaDies, avuiMadrid, dataLlarga, textAvis, pad };
+  return { MESOS, NOMS_MES, NOMS_DIA, idFulla, urlCSV, dataDe, llegirCSV, llegirFulla, esMeva, normal, hash, clauFulla, horaInici, ubicacions, iso, deIso, sumaDies, avuiMadrid, dataLlarga, textAvis, pad };
 });

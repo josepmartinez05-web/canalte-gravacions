@@ -45,6 +45,20 @@ async function llistarSubs(clau) {
   return subs;
 }
 
+// Material (CAM) canviat des de l'app: { idGravacio: 'material' }
+async function llistarCanvis(clau) {
+  const m = {};
+  let pagina = '';
+  do {
+    const r = await fetch(`${FS}/canalte/${clau}/canvis?key=${C.firebase.apiKey}&pageSize=300${pagina ? '&pageToken=' + encodeURIComponent(pagina) : ''}`);
+    if (!r.ok) return m; // sense regles noves: es fa servir el de la fulla
+    const j = await r.json();
+    for (const d of j.documents || []) m[d.name.split('/').pop()] = ((d.fields || {}).material || {}).stringValue || '';
+    pagina = j.nextPageToken || '';
+  } while (pagina);
+  return m;
+}
+
 // Envia un avís; si el mòbil ja no existeix, l'esborra. Torna true si s'ha enviat.
 let configurat = false;
 async function enviar(sub, avis, ttl = 6 * 3600) {
@@ -67,4 +81,4 @@ function desfasMadrid(ara = new Date()) {
   return +(t.match(/[+-]\d+/) || [0])[0];
 }
 
-module.exports = { D, C, llegirFulla, llistarSubs, enviar, desfasMadrid };
+module.exports = { D, C, llegirFulla, llistarSubs, llistarCanvis, enviar, desfasMadrid };

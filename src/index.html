@@ -140,6 +140,23 @@
     </div>
   </div>
 
+  <!-- Canviar la CAM -->
+  <div class="modal-fons hidden" id="canviCam">
+    <div class="modal">
+      <h2>🎒 Canviar la CAM</h2>
+      <p class="suau" id="camTitol"></p>
+      <p>A la fulla posa: <b id="camFulla"></b></p>
+      <label>CAM / material que t’has endut<input id="camNou" maxlength="200" placeholder="Ex.: 7 + COTXE" autocomplete="off" /></label>
+      <p class="suau">Ho veurà tothom a l’app, amb el teu nom. La fulla no es canvia.</p>
+      <p class="error" id="camError"></p>
+      <div class="botons">
+        <button class="btn primari" id="camDesar">Desar</button>
+        <button class="btn" id="camTornar">Tornar al de la fulla</button>
+        <button class="btn" id="camCancel">Cancel·lar</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
   <script src="config.js"></script>

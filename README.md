@@ -10,6 +10,9 @@ Calendari **només de lectura** de totes les gravacions apuntades a la fulla de 
 - **Avís cada matí a les 8** amb les gravacions del dia (totes o només les meves).
 - **Avís 1 hora abans** de cada gravació a qui la té: el nom posat a «Com surts a la fulla» ha de coincidir
   amb la columna GRAVA (`.github/workflows/avis-hora.yml`, cada 10 minuts de dia; mateixos secrets).
+- Les **ubicacions de les observacions** ("Lloc: …", carrers, places, pavellons…) es poden prémer i s'obren al mapa.
+- **Canviar la CAM**: si algú s'endú una altra càmera, ho pot corregir a l'app (ho veu tothom, amb qui ho ha canviat;
+  la fulla no es toca). Es guarda a `canalte/{clau}/canvis`.
 - Vistes: *Agenda* (per dies, amb cercador i «Sense marcar»), *Mes* i *Taula*.
 
 ## Instal·lar

@@ -41,6 +41,36 @@ const Nuvol = (() => {
     );
   }
 
+  // Canvis de material (CAM) fets des de l'app: fn({ id: {material, nom, quan, original} }, error)
+  let pararCanvis = null;
+  function escoltarCanvis(fn) {
+    if (pararCanvis) pararCanvis();
+    if (!db || !clau) return;
+    pararCanvis = FB.onSnapshot(
+      FB.collection(db, 'canalte', clau, 'canvis'),
+      (snap) => {
+        const m = {};
+        snap.forEach((d) => {
+          const x = d.data();
+          m[d.id] = { material: x.material || '', nom: x.nom || '', original: x.original || '', quan: x.quan && x.quan.toDate ? x.quan.toDate() : new Date() };
+        });
+        fn(m, null);
+      },
+      (e) => fn(null, e)
+    );
+  }
+  async function canviarMaterial(g, material, nom) {
+    const ref = FB.doc(db, 'canalte', clau, 'canvis', g.id);
+    if (material == null) return FB.deleteDoc(ref);
+    return FB.setDoc(ref, {
+      material: String(material).slice(0, 200),
+      original: String(g.material || '').slice(0, 200),
+      nom: String(nom || '').slice(0, 60),
+      quan: FB.serverTimestamp(),
+      data: g.data,
+    });
+  }
+
   async function marcar(g, estat, nom) {
     const ref = FB.doc(db, 'canalte', clau, 'marques', g.id);
     if (!estat) return FB.deleteDoc(ref);
@@ -67,5 +97,5 @@ const Nuvol = (() => {
   }
   const esborrarSub = (id) => FB.deleteDoc(subRef(id));
 
-  return { iniciar, escoltarMarques, marcar, guardarSub, esborrarSub, actiu: () => !!db };
+  return { iniciar, escoltarMarques, escoltarCanvis, canviarMaterial, marcar, guardarSub, esborrarSub, actiu: () => !!db };
 })();

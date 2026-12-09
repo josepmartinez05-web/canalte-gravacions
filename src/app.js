@@ -38,6 +38,9 @@ const desarCfg = () => guardarLS('ct-cfg', cfg);
 let dades = llegirLS('ct-dades', null); // { fulla, gravacions, dies, actualitzat }
 if (dades && dades.fulla !== cfg.fulla) dades = null;
 let marques = {};
+let canvis = {}; // material (CAM) canviat des de l'app
+let canvisError = '';
+const materialDe = (g) => (canvis[g.id] ? canvis[g.id].material : g.material);
 let marquesError = '';
 let llegint = false;
 let errorFulla = '';
@@ -68,6 +71,18 @@ function enllacos(t) {
   return esc(t)
     .replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u.length > 40 ? u.slice(0, 37) + '…' : u}</a>`)
     .replace(/(^|[^\d/])((?:\+34 ?)?[6789]\d{2} ?\d{3} ?\d{3})(?!\d)/g, (_, a, n) => `${a}<a href="tel:${n.replace(/ /g, '')}">${n}</a>`);
+}
+// Observacions: les línies que són una ubicació s'obren al mapa
+function obsAmbMapa(g) {
+  const u = D.ubicacions(g.observacions, g.lloc);
+  return g.observacions
+    .split('\n')
+    .map((l, i) => {
+      if (!u[i]) return enllacos(l);
+      if (/https?:\/\//.test(l)) return `${enllacos(l)} <a class="mapa" href="${urlMapa(u[i])}" target="_blank" rel="noopener" title="Obrir al mapa">🗺️</a>`;
+      return `<a class="mapa" href="${urlMapa(u[i])}" target="_blank" rel="noopener" title="Obrir al mapa">📍 ${esc(l)}</a>`;
+    })
+    .join('\n');
 }
 const urlMapa = (lloc) => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(lloc);
 const horaCurta = (d) => (d ? `${d.getDate()}/${d.getMonth() + 1} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` : '');
@@ -149,10 +164,11 @@ async function llegirFulla(manual, silenci) {
 
 function pintarEstat() {
   const el = $('#estat');
-  el.classList.toggle('error', !!(errorFulla || marquesError));
+  el.classList.toggle('error', !!(errorFulla || marquesError || canvisError));
   if (llegint && !llegintSilenci) el.textContent = '⏳ Llegint la fulla…';
   else if (errorFulla) el.textContent = '⚠️ ' + errorFulla + (dades ? ` (dades ${fa(dades.actualitzat)})` : '');
   else if (marquesError) el.textContent = '⚠️ ' + marquesError;
+  else if (canvisError) el.textContent = '⚠️ ' + canvisError;
   else if (dades) el.textContent = `Fulla llegida ${fa(dades.actualitzat)} · ${gravacions().filter(esGravacio).length} gravacions`;
   else el.textContent = '';
 }
@@ -170,6 +186,13 @@ function blocMarca(g) {
     <button class="no ${m && m.estat === 'noanat' ? 'on' : ''}" data-marca="noanat">❌ No hi hem anat</button>
     ${qui}
   </div>`;
+}
+function blocMaterial(g) {
+  const c = canvis[g.id];
+  const mat = materialDe(g);
+  return `${mat ? enllacos(mat) : '<span class="suau">—</span>'} <button class="btn-cam" data-cam="${esc(g.id)}" title="Canviar la CAM">✏️ Canviar</button>${
+    c ? `<small class="canviat">Canviat per ${esc(c.nom || '?')} ${horaCurta(c.quan)} · a la fulla: ${esc(c.original || '—')}</small>` : ''
+  }`;
 }
 function targeta(g, ambData) {
   if (g.nota)
@@ -189,8 +212,8 @@ function targeta(g, ambData) {
       ${camp('🎥 Grava', g.grava)}
       ${camp('✍️ Apuntat per', g.apuntat)}
       ${camp('🎬 Tipus', g.tipus)}
-      ${camp('🎒 Material', g.material)}
-      ${camp('📝 Observacions', g.observacions)}
+      <dt>🎒 Material</dt><dd>${blocMaterial(g)}</dd>
+      ${camp('📝 Observacions', g.observacions, obsAmbMapa(g))}
     </dl>
     ${blocMarca(g)}
   </article>`;
@@ -299,7 +322,7 @@ function renderTaula() {
     const mk = marques[g.id];
     h += `<tr class="${g.cancellat ? 'cancel' : ''}">
       <td>${esc(g.hora)}</td><td>${esc(g.tipus)}</td><td class="tema">${enllacos(g.nom)}${g.cancellat ? ' <span class="g-cancel">CANCEL·LAT</span>' : ''}</td>
-      <td>${esc(g.lloc)}</td><td>${esc(g.grava)}</td><td>${esc(g.apuntat)}</td><td>${esc(g.material)}</td><td class="obs">${enllacos(g.observacions)}</td>
+      <td>${esc(g.lloc)}</td><td>${esc(g.grava)}</td><td>${esc(g.apuntat)}</td><td class="mat">${blocMaterial(g)}</td><td class="obs">${obsAmbMapa(g)}</td>
       <td class="anat"><select data-id="${esc(g.id)}" class="${mk ? mk.estat : ''}" aria-label="Hi hem anat?">
         <option value="">—</option><option value="anat" ${mk && mk.estat === 'anat' ? 'selected' : ''}>✅ Sí</option><option value="noanat" ${mk && mk.estat === 'noanat' ? 'selected' : ''}>❌ No</option>
       </select>${mk ? `<small>${esc(mk.nom)} · ${horaCurta(mk.quan)}</small>` : ''}</td></tr>`;
@@ -528,7 +551,7 @@ function revisarAvisHora() {
     const h = D.horaInici(g.hora);
     if (h == null || h - minuts <= 0 || h - minuts > 60 || fets[g.id]) continue;
     fets[g.id] = dia;
-    const cos = [g.nom || g.tipus, g.lloc && '📍 ' + g.lloc, g.material && '🎒 ' + g.material].filter(Boolean).join('\n');
+    const cos = [g.nom || g.tipus, g.lloc && '📍 ' + g.lloc, materialDe(g) && '🎒 ' + materialDe(g)].filter(Boolean).join('\n');
     window.api.avis(`⏰ D’aquí ${h - minuts >= 55 ? '1 hora' : h - minuts + ' min'}: ${g.hora}`, cos, dia);
   }
   guardarLS('ct-avis-hora', fets);
@@ -705,6 +728,11 @@ async function connectar() {
           }
           pintar();
         });
+      Nuvol.escoltarCanvis((m, e) => {
+        canvisError = e ? (/permission/i.test(e.code || e.message) ? 'Per canviar la CAM falta posar les regles noves a Firebase.' : '') : '';
+        if (!e) canvis = m;
+        pintar();
+      });
     } catch (e) {
       marquesError = 'No es pot connectar amb la base compartida.';
     }
@@ -760,3 +788,48 @@ llegirHash();
 if (!cfg.fulla || !cfg.nom) demanarBenvinguda();
 pintar();
 connectar();
+
+// ---------- Canviar la CAM (material) ----------
+let camId = null;
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cam]');
+  if (!b) return;
+  if (!cfg.nom) return demanarBenvinguda();
+  const g = gravacions().find((x) => x.id === b.dataset.cam);
+  if (!g) return;
+  camId = g.id;
+  $('#camTitol').textContent = [g.hora, g.nom].filter(Boolean).join(' · ');
+  $('#camFulla').textContent = g.material || '(buit)';
+  $('#camNou').value = materialDe(g);
+  $('#camTornar').classList.toggle('hidden', !canvis[g.id]);
+  $('#camError').textContent = '';
+  $('#canviCam').classList.remove('hidden');
+  $('#camNou').focus();
+  $('#camNou').select();
+});
+const tancarCam = () => $('#canviCam').classList.add('hidden');
+$('#camCancel').addEventListener('click', tancarCam);
+$('#canviCam').addEventListener('click', (e) => e.target.id === 'canviCam' && tancarCam());
+async function desarCam(valor) {
+  const g = gravacions().find((x) => x.id === camId);
+  if (!g) return tancarCam();
+  if (!Nuvol.actiu()) return ($('#camError').textContent = 'No hi ha connexió amb la base compartida.');
+  if (valor != null && valor.trim() === (g.material || '').trim()) valor = null; // el mateix que la fulla = treure el canvi
+  const abans = canvis[g.id];
+  if (valor == null) delete canvis[g.id];
+  else canvis[g.id] = { material: valor.trim(), nom: cfg.nom, original: g.material, quan: new Date() };
+  tancarCam();
+  pintar();
+  try {
+    await Nuvol.canviarMaterial(g, valor == null ? null : valor.trim(), cfg.nom);
+    toast(valor == null ? 'Material com a la fulla' : '🎒 CAM canviada');
+  } catch (e) {
+    if (abans) canvis[g.id] = abans;
+    else delete canvis[g.id];
+    pintar();
+    toast('⚠️ No s’ha pogut guardar: ' + ((e && e.code) || e));
+  }
+}
+$('#camDesar').addEventListener('click', () => desarCam($('#camNou').value));
+$('#camTornar').addEventListener('click', () => desarCam(null));
+$('#camNou').addEventListener('keydown', (e) => e.key === 'Enter' && desarCam($('#camNou').value));

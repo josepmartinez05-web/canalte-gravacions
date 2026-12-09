@@ -6,7 +6,7 @@
 // perquè no arribi dues vegades; GitHub el conserva entre execucions amb la memòria cau).
 const fs = require('fs');
 const path = require('path');
-const { D, llegirFulla, llistarSubs, enviar } = require('./comu.js');
+const { D, llegirFulla, llistarSubs, llistarCanvis, enviar } = require('./comu.js');
 
 const ara0 = process.env.ARA; // només per a proves: "AAAA-MM-DD HH:MM"
 
@@ -45,6 +45,7 @@ async function main() {
   if (!properes.length) return guardarEstat(estat);
 
   const subs = (await llistarSubs(clau)).filter((s) => s.alies);
+  const canvis = await llistarCanvis(clau);
   let enviats = 0;
   for (const g of properes) {
     const falten = D.horaInici(g.hora) - minuts;
@@ -53,7 +54,7 @@ async function main() {
       if (estat[clauEnviat]) continue;
       const avis = {
         titol: `⏰ D’aquí ${falten >= 55 ? '1 hora' : falten + ' min'}: ${g.hora}`,
-        cos: [g.nom || g.tipus, g.lloc && '📍 ' + g.lloc, g.material && '🎒 ' + g.material, g.observacions && '📝 ' + g.observacions.split('\n')[0]]
+        cos: [g.nom || g.tipus, g.lloc && '📍 ' + g.lloc, (canvis[g.id] || g.material) && '🎒 ' + (canvis[g.id] || g.material), g.observacions && '📝 ' + g.observacions.split('\n')[0]]
           .filter(Boolean)
           .join('\n')
           .slice(0, 600),

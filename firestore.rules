@@ -57,6 +57,16 @@ service cloud.firestore {
         && textCurt(request.resource.data.get('data', ''), 10)
         && textCurt(request.resource.data.get('titol', ''), 300);
     }
+    match /canalte/{clau}/canvis/{id} {
+      allow read, delete: if clau.size() == 32;
+      allow create, update: if clau.size() == 32 && id.size() <= 60
+        && request.resource.data.keys().hasOnly(['material', 'original', 'nom', 'quan', 'data'])
+        && textCurt(request.resource.data.material, 200)
+        && textCurt(request.resource.data.original, 200)
+        && textCurt(request.resource.data.nom, 60)
+        && request.resource.data.quan == request.time
+        && textCurt(request.resource.data.get('data', ''), 10);
+    }
     match /canalte/{clau}/subs/{id} {
       allow read, delete: if clau.size() == 32;
       allow create, update: if clau.size() == 32 && id.size() <= 80
