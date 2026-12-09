@@ -448,6 +448,7 @@ function renderConfig() {
     : '<p class="error">Encara no has posat l’enllaç de la fulla.</p>';
   $('#cfgSenseAlies').textContent = cfg.alies ? '' : '⚠️ Posa com surts a la fulla (a «Tu») per rebre l’avís 1 hora abans.';
   pintarAvisos();
+  pintarEnviar();
   pintarVersio();
 }
 $('#cfgNom').addEventListener('change', (e) => {
@@ -833,3 +834,107 @@ async function desarCam(valor) {
 $('#camDesar').addEventListener('click', () => desarCam($('#camNou').value));
 $('#camTornar').addEventListener('click', () => desarCam(null));
 $('#camNou').addEventListener('keydown', (e) => e.key === 'Enter' && desarCam($('#camNou').value));
+
+// ---------- Enviar un avís personalitzat al mòbil (només a l'ordinador) ----------
+// Per seguretat cal la clau d'enviament (VAPID_PRIVADA): es posa una vegada i queda xifrada en aquest ordinador.
+let envMode = '';
+let envSubs = null;
+async function pintarEnviar() {
+  if (!hasApi) return;
+  $('#panellEnviar').classList.remove('hidden');
+  const el = $('#envContingut');
+  const mode = (await window.api.teClauAvisos()) ? 'form' : 'clau';
+  if (mode === envMode) return; // ja està pintat: no esborrar el que s'està escrivint
+  envMode = mode;
+  if (mode === 'clau') {
+    el.innerHTML = `<p class="suau">Des d’aquí pots enviar un missatge al mòbil d’una persona (o de tothom) que tingui els avisos activats.</p>
+      <p class="suau">Per seguretat, la primera vegada cal posar la <b>clau per enviar avisos</b> (la mateixa que el secret <b>VAPID_PRIVADA</b> de GitHub). Queda guardada, xifrada, només en aquest ordinador.</p>
+      <label>Clau per enviar avisos<input type="password" id="envClau" autocomplete="off" /></label>
+      <p class="error" id="envErr"></p>
+      <div class="botons"><button class="btn primari" id="envDesarClau">Desar la clau</button></div>`;
+    return;
+  }
+  el.innerHTML = `
+    <label>Per a qui?<select id="envPersona"><option value="">Carregant…</option></select></label>
+    <label>Títol<input id="envTitol" maxlength="80" /></label>
+    <label>Missatge<textarea id="envMissatge" maxlength="500" placeholder="Ex.: Recorda passar per l’emissora a recollir la CAM 7."></textarea></label>
+    <div class="botons">
+      <button class="btn primari" id="envEnviar">📣 Enviar</button>
+      <button class="btn" id="envRecarregar" title="Tornar a carregar la llista de persones">⟳ Llista</button>
+    </div>
+    <div class="env-res" id="envRes"></div>
+    <p class="suau" style="margin-top:14px">Només surten les persones que han activat els avisos al mòbil, amb el nom que tenen posat a l’app. <a href="#" id="envTreure">Treure la clau d’aquest ordinador</a></p>`;
+  $('#envTitol').value = '📣 Missatge de ' + (cfg.nom || 'CanalTE');
+  carregarPersones();
+}
+const clauPersona = (s) => D.normal(s.nom) || '(sense nom)';
+async function carregarPersones() {
+  const sel = $('#envPersona');
+  if (!sel) return;
+  try {
+    envSubs = await Nuvol.llistarSubs();
+  } catch (e) {
+    sel.innerHTML = '<option value="">No es pot carregar la llista</option>';
+    return;
+  }
+  const grups = {};
+  for (const s of envSubs) (grups[clauPersona(s)] = grups[clauPersona(s)] || { nom: s.nom || '(sense nom)', n: 0 }).n++;
+  const persones = Object.entries(grups).sort((a, b) => a[1].nom.localeCompare(b[1].nom, 'ca'));
+  const mob = (n) => (n === 1 ? '1 mòbil' : n + ' mòbils');
+  sel.innerHTML = envSubs.length
+    ? '<option value="">— Tria una persona —</option>' +
+      persones.map(([k, p]) => `<option value="${esc(k)}">${esc(p.nom)}${p.n > 1 ? ' (' + mob(p.n) + ')' : ''}</option>`).join('') +
+      `<option value="*">👥 Tothom (${mob(envSubs.length)})</option>`
+    : '<option value="">Encara ningú ha activat els avisos al mòbil</option>';
+}
+async function enviarAvisPersonal() {
+  const res = $('#envRes');
+  const qui = $('#envPersona').value;
+  const titol = $('#envTitol').value.trim() || 'CanalTE Gravacions';
+  const cos = $('#envMissatge').value.trim();
+  if (!qui) return (res.innerHTML = '<span class="error">Tria a qui l’envies.</span>');
+  if (!cos) return (res.innerHTML = '<span class="error">Escriu el missatge.</span>');
+  const desti = (envSubs || []).filter((s) => qui === '*' || clauPersona(s) === qui);
+  if (qui === '*' && !confirm(`Enviar aquest avís a TOTHOM (${desti.length} mòbils)?`)) return;
+  const b = $('#envEnviar');
+  b.disabled = true;
+  res.textContent = '⏳ Enviant…';
+  try {
+    const avis = { titol, cos, dia: '', tag: 'canalte-msg-' + Date.now() };
+    const r = await window.api.enviarAvis(desti, avis, C.vapidPublica, C.web);
+    const ok = r.filter((x) => x.ok).length;
+    // mòbils que ja no existeixen: treure'ls de la llista
+    for (const x of r.filter((x) => x.codi === 404 || x.codi === 410)) await Nuvol.esborrarSub(x.id).catch(() => {});
+    const nom = qui === '*' ? 'tothom' : $('#envPersona').selectedOptions[0].textContent.replace(/ \(\d+ mòbils\)$/, '');
+    res.innerHTML = ok
+      ? `<span class="ok">✅ Enviat a ${esc(nom)}${desti.length > 1 ? ` (${ok} de ${desti.length} mòbils)` : ''}.</span>`
+      : `<span class="error">⚠️ No s’ha pogut enviar: aquest mòbil ja no té els avisos actius. Que torni a obrir l’app i els activi.</span>`;
+    if (ok) $('#envMissatge').value = '';
+    if (r.some((x) => x.codi === 404 || x.codi === 410)) carregarPersones();
+  } catch (e) {
+    res.innerHTML = `<span class="error">⚠️ ${esc(String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))}</span>`;
+  } finally {
+    b.disabled = false;
+  }
+}
+document.addEventListener('click', async (e) => {
+  const id = e.target.id;
+  if (id === 'envDesarClau') {
+    try {
+      await window.api.posarClauAvisos($('#envClau').value, C.vapidPublica);
+      toast('🔑 Clau desada en aquest ordinador');
+      envMode = '';
+      pintarEnviar();
+    } catch (err) {
+      $('#envErr').textContent = String(err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+    }
+  } else if (id === 'envEnviar') enviarAvisPersonal();
+  else if (id === 'envRecarregar') carregarPersones();
+  else if (id === 'envTreure') {
+    e.preventDefault();
+    if (!confirm('Treure la clau d’aquest ordinador? Després no podràs enviar avisos des d’aquí fins que la tornis a posar.')) return;
+    await window.api.treureClauAvisos();
+    envMode = '';
+    pintarEnviar();
+  }
+});

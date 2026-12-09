@@ -1,6 +1,8 @@
 // CanalTE Gravacions — app d'escriptori (Windows)
-const { app, BrowserWindow, ipcMain, dialog, shell, net, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, net, Notification, safeStorage } = require('electron');
 const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
 const { autoUpdater } = require('electron-updater');
 
 const URL_DESCARREGUES = 'https://github.com/josepmartinez05-web/canalte-gravacions/releases/latest';
@@ -78,6 +80,54 @@ ipcMain.handle('avis:mostrar', (_e, { titol, cos, dia }) => {
 
 ipcMain.handle('obrir:extern', (_e, url) => {
   if (/^https:\/\//i.test(url)) shell.openExternal(url);
+});
+
+// ---------- Enviar un avís al mòbil des d'aquest ordinador ----------
+// Cal la clau privada dels avisos (VAPID_PRIVADA). Es guarda només en aquest ordinador, xifrada.
+const fitxerClau = () => path.join(app.getPath('userData'), 'clau-avisos.dat');
+function llegirClau() {
+  try {
+    const buf = fs.readFileSync(fitxerClau());
+    return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(buf) : buf.toString('utf8');
+  } catch (_) {
+    return null;
+  }
+}
+ipcMain.handle('avisos:teClau', () => !!llegirClau());
+ipcMain.handle('avisos:posarClau', (_e, { clau, publica }) => {
+  clau = String(clau || '').trim();
+  let pub = '';
+  try {
+    const ecdh = crypto.createECDH('prime256v1');
+    ecdh.setPrivateKey(Buffer.from(clau, 'base64url'));
+    pub = ecdh.getPublicKey().toString('base64url');
+  } catch (_) {}
+  if (!clau || pub !== publica) throw new Error('Aquesta clau no és la correcta.');
+  fs.mkdirSync(path.dirname(fitxerClau()), { recursive: true });
+  fs.writeFileSync(fitxerClau(), safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(clau) : Buffer.from(clau, 'utf8'));
+  return true;
+});
+ipcMain.handle('avisos:treureClau', () => {
+  try {
+    fs.unlinkSync(fitxerClau());
+  } catch (_) {}
+  return true;
+});
+ipcMain.handle('avisos:enviar', async (_e, { subs, avis, publica, web }) => {
+  const clau = llegirClau();
+  if (!clau) throw new Error('Falta la clau per enviar avisos.');
+  const webpush = require('web-push');
+  webpush.setVapidDetails(web, publica, clau);
+  const res = [];
+  for (const s of subs) {
+    try {
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, JSON.stringify(avis), { TTL: 24 * 3600, urgency: 'high' });
+      res.push({ id: s.id, ok: true });
+    } catch (e) {
+      res.push({ id: s.id, ok: false, codi: e.statusCode || 0, error: String(e.body || e.message || e).slice(0, 200) });
+    }
+  }
+  return res;
 });
 
 // Obrir l'app en encendre l'ordinador (per rebre l'avís del matí)

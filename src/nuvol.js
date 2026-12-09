@@ -96,6 +96,16 @@ const Nuvol = (() => {
     });
   }
   const esborrarSub = (id) => FB.deleteDoc(subRef(id));
+  // Tots els mòbils amb avisos (per enviar un avís des de l'ordinador)
+  async function llistarSubs() {
+    const snap = await FB.getDocs(FB.collection(db, 'canalte', clau, 'subs'));
+    const out = [];
+    snap.forEach((d) => {
+      const x = d.data();
+      out.push({ id: d.id, endpoint: x.endpoint, keys: x.claus, nom: x.nom || '', alies: x.alies || '' });
+    });
+    return out;
+  }
 
-  return { iniciar, escoltarMarques, escoltarCanvis, canviarMaterial, marcar, guardarSub, esborrarSub, actiu: () => !!db };
+  return { iniciar, escoltarMarques, escoltarCanvis, canviarMaterial, marcar, guardarSub, esborrarSub, llistarSubs, actiu: () => !!db };
 })();

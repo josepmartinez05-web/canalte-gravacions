@@ -13,6 +13,8 @@ Calendari **només de lectura** de totes les gravacions apuntades a la fulla de 
 - Les **ubicacions de les observacions** ("Lloc: …", carrers, places, pavellons…) es poden prémer i s'obren al mapa.
 - **Canviar la CAM**: si algú s'endú una altra càmera, ho pot corregir a l'app (ho veu tothom, amb qui ho ha canviat;
   la fulla no es toca). Es guarda a `canalte/{clau}/canvis`.
+- **Enviar un avís personalitzat** al mòbil d'una persona (o de tothom) des de l'app de l'ordinador
+  (*Configuració → Enviar un avís al mòbil*). Cal posar-hi una vegada la clau `VAPID_PRIVADA`; queda xifrada només en aquell ordinador.
 - Vistes: *Agenda* (per dies, amb cercador i «Sense marcar»), *Mes* i *Taula*.
 
 ## Instal·lar
