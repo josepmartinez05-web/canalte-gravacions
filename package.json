@@ -1,7 +1,7 @@
 {
   "name": "canalte-gravacions",
   "productName": "CanalTE Gravacions",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "CanalTE Gravacions: calendari de les gravacions de la fulla de planificació",
   "main": "main.js",
   "scripts": {
