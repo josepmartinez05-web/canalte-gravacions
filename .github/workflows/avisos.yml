@@ -1,0 +1,43 @@
+# Avís de cada matí: a les 8 (hora d'Espanya) envia als mòbils les gravacions del dia.
+# Necessita dos secrets (Settings → Secrets and variables → Actions):
+#   FULLA          enllaç de la fulla de planificació
+#   VAPID_PRIVADA  clau privada dels avisos
+# Per provar-lo: Actions → Avís del matí → Run workflow (envia de seguida).
+name: Avís del matí
+
+on:
+  schedule:
+    # Dos horaris perquè siguin les 8 a l'hivern i a l'estiu; l'script tria el que toca.
+    - cron: '40 5 * * *'
+    - cron: '40 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  avis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instal·lar web-push
+        run: npm install --prefix "$RUNNER_TEMP/wp" --no-save web-push@3
+      - name: Enviar l'avís
+        env:
+          FULLA: ${{ secrets.FULLA }}
+          VAPID_PRIVADA: ${{ secrets.VAPID_PRIVADA }}
+          MODE: ${{ github.event_name == 'workflow_dispatch' && 'ara' || 'auto' }}
+          PROGRAMACIO: ${{ github.event.schedule }}
+          NODE_PATH: ${{ runner.temp }}/wp/node_modules
+        run: node scripts/avis-mati.js
+      # GitHub atura els horaris dels repositoris sense moviment en 60 dies: així es mantenen actius
+      - name: Mantenir l'horari actiu
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/avisos.yml/enable" || true

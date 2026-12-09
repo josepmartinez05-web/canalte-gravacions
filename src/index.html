@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://docs.google.com https://*.googleusercontent.com https://*.googleapis.com http://127.0.0.1:* http://localhost:*;" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1AB7E2" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Gravacions" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="icons/favicon.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <title>CanalTE Gravacions</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="barra">
+    <div class="marca"><img src="icons/icon-192.png" alt="" /><span>CanalTE <b>Gravacions</b></span></div>
+    <nav class="menu" id="menu">
+      <button data-vista="agenda" class="actiu"><span class="ico">📋</span><span>Agenda</span></button>
+      <button data-vista="mes"><span class="ico">🗓️</span><span>Mes</span></button>
+      <button data-vista="taula"><span class="ico">📊</span><span>Taula</span></button>
+      <button data-vista="config"><span class="ico">⚙️</span><span>Configuració</span></button>
+    </nav>
+    <button class="btn-ico" id="btnRefrescar" title="Tornar a llegir la fulla">⟳</button>
+  </header>
+
+  <div id="estat" class="estat"></div>
+
+  <main>
+    <!-- AGENDA -->
+    <section class="vista actiu" id="v-agenda">
+      <div class="eines">
+        <div class="nav-dies">
+          <button class="btn" id="agAnt" title="Setmana anterior">‹</button>
+          <button class="btn" id="agAvui">Avui</button>
+          <button class="btn" id="agSeg" title="Setmana següent">›</button>
+          <input type="date" id="agData" aria-label="Anar a un dia" />
+        </div>
+        <input type="search" id="agBuscar" placeholder="Cercar tema, lloc, persona…" />
+        <div class="filtres">
+          <label class="xip"><input type="checkbox" id="agMeves" /> Només les meves</label>
+          <button class="xip" id="agPendents"></button>
+        </div>
+      </div>
+      <div id="agLlista" class="agenda"></div>
+      <div class="mes-dies"><button class="btn" id="agMes">Veure més dies</button></div>
+    </section>
+
+    <!-- MES -->
+    <section class="vista" id="v-mes">
+      <div class="eines">
+        <div class="nav-dies">
+          <button class="btn" id="mesAnt">‹</button>
+          <h2 id="mesTitol"></h2>
+          <button class="btn" id="mesSeg">›</button>
+          <button class="btn" id="mesAvui">Avui</button>
+        </div>
+        <div class="llegenda"><span><i class="p-anat"></i>Hi hem anat</span><span><i class="p-noanat"></i>No hi hem anat</span><span><i class="p-pendent"></i>Sense marcar</span></div>
+      </div>
+      <div class="calendari" id="mesGraella"></div>
+    </section>
+
+    <!-- TAULA -->
+    <section class="vista" id="v-taula">
+      <div class="eines">
+        <div class="nav-dies">
+          <button class="btn" id="tauAnt">‹</button>
+          <h2 id="tauTitol"></h2>
+          <button class="btn" id="tauSeg">›</button>
+          <button class="btn" id="tauAvui">Avui</button>
+        </div>
+        <input type="search" id="tauBuscar" placeholder="Cercar…" />
+        <label class="xip"><input type="checkbox" id="tauMeves" /> Només les meves</label>
+      </div>
+      <div class="taula-wrap"><table class="taula" id="taula"></table></div>
+    </section>
+
+    <!-- CONFIGURACIÓ -->
+    <section class="vista" id="v-config">
+      <div class="panells">
+        <div class="panell">
+          <h2>👤 Tu</h2>
+          <label>El teu nom <small>(surt a les marques «Hi hem anat»)</small><input id="cfgNom" maxlength="60" placeholder="Ex.: Josep Martínez" /></label>
+          <label>Com surts a la fulla, columna GRAVA <small>(per a «Només les meves»; si en són diversos, separa’ls amb comes)</small><input id="cfgAlies" maxlength="120" placeholder="Ex.: Martinez, Josep" /></label>
+        </div>
+
+        <div class="panell">
+          <h2>🔔 Avís cada matí</h2>
+          <p class="suau">Cada dia a les <b>8 del matí</b> t’arriba un avís amb les gravacions del dia.</p>
+          <div id="cfgAvisos"></div>
+          <label class="fila-check"><span>Avisa’m de</span>
+            <select id="cfgFiltre"><option value="totes">totes les gravacions del dia</option><option value="meves">només les meves</option></select>
+          </label>
+        </div>
+
+        <div class="panell">
+          <h2>📄 Fulla de planificació</h2>
+          <div id="cfgFulla"></div>
+          <div class="botons">
+            <button class="btn" id="cfgCanviarFulla">Canviar l’enllaç de la fulla</button>
+          </div>
+          <h3>📲 Passar l’app als companys</h3>
+          <p class="suau">Envia’ls aquest enllaç (per WhatsApp o correu). En obrir-lo, l’app ja queda connectada a la fulla.</p>
+          <div class="copiar"><input id="cfgInvitacio" readonly /><button class="btn primari" id="cfgCopiar">Copiar</button></div>
+        </div>
+
+        <div class="panell" id="panellInstal">
+          <h2>📱 Instal·lar-la al mòbil</h2>
+          <p><b>Android (Chrome):</b> obre l’enllaç de l’app → menú <b>⋮</b> → <b>Instal·la l’aplicació</b> (o «Afegeix a la pantalla d’inici»).</p>
+          <p><b>iPhone (Safari):</b> obre l’enllaç <u>amb Safari</u> → botó <b>Compartir</b> (quadrat amb fletxa) → <b>Afegeix a la pantalla d’inici</b> → <b>Afegeix</b>. Després obre-la des de la icona i activa els avisos aquí.</p>
+          <p><b>Ordinador (Windows):</b> <a href="#" data-url-config="descarregues">descarrega l’instal·lador</a>.</p>
+        </div>
+
+        <div class="panell">
+          <h2>ℹ️ Versió</h2>
+          <p id="cfgVersio" class="suau"></p>
+          <div id="cfgAct"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Benvinguda -->
+  <div class="modal-fons hidden" id="benvinguda">
+    <div class="modal">
+      <img src="icons/icon-192.png" alt="" class="modal-logo" />
+      <h2>Benvingut/da a CanalTE Gravacions</h2>
+      <p class="suau">El calendari de totes les gravacions apuntades a la fulla de planificació.</p>
+      <label id="bvFullaBox">Enllaç de la fulla de planificació <small>(o l’enllaç d’invitació que t’han enviat)</small>
+        <input id="bvFulla" placeholder="https://docs.google.com/spreadsheets/d/…" autocomplete="off" />
+      </label>
+      <label>El teu nom<input id="bvNom" maxlength="60" placeholder="Ex.: Josep Martínez" autocomplete="name" /></label>
+      <p class="error" id="bvError"></p>
+      <button class="btn primari gran" id="bvEntrar">Entrar</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="config.js"></script>
+  <script src="dades.js"></script>
+  <script src="vendor/firebase.js"></script>
+  <script src="nuvol.js"></script>
+  <script src="app.js"></script>
+  <script src="web.js"></script>
+</body>
+</html>

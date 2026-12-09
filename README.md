@@ -1,0 +1,44 @@
+# CanalTE Gravacions
+
+Calendari **només de lectura** de totes les gravacions apuntades a la fulla de planificació
+(pestanya *Planning Gravacions*), per a **ordinador (Windows)** i **mòbil (Android i iPhone)**.
+
+- Per a cada gravació: **lloc** (POBLE), **qui grava** (GRAVA), **qui l'ha apuntat** (QUI),
+  **tipus de reportatge** (REPOR), **material** (CAM), **observacions** i hora.
+- Columna extra **«Hi hem anat / No hi hem anat»**: qualsevol la pot marcar i la veu tothom al moment
+  (queda qui l'ha marcat i quan). La fulla no es toca mai.
+- **Avís cada matí a les 8** amb les gravacions del dia (totes o només les meves).
+- Vistes: *Agenda* (per dies, amb cercador i «Sense marcar»), *Mes* i *Taula*.
+
+## Instal·lar
+- **Windows:** descarrega `CanalTE-Gravacions-Instalar-X.Y.Z.exe` de
+  https://github.com/josepmartinez05-web/canalte-gravacions/releases/latest
+  (si surt «Windows protegió su PC» → *Más información → Ejecutar de todas formas*). S'actualitza sola.
+- **Mòbil:** obre l'enllaç d'invitació (*Configuració → Passar l'app als companys*).
+  - Android (Chrome): menú ⋮ → *Instal·la l'aplicació*.
+  - iPhone (Safari): *Compartir → Afegeix a la pantalla d'inici*. Els avisos només funcionen amb l'app instal·lada.
+
+## Com funciona
+- L'app llegeix la fulla directament de Google (ha d'estar compartida com «Qualsevol persona amb l'enllaç: lector»)
+  en obrir-se i cada 10 minuts. **L'enllaç de la fulla no és al codi**: es posa a l'app la primera vegada
+  (o ve dins l'enllaç d'invitació).
+- Les marques i els mòbils amb avisos es guarden a Firestore (projecte Firebase de LaProductora),
+  dins `canalte/{clau}`, on la clau surt de l'enllaç de la fulla. Regles: `firestore.rules`
+  (s'enganxen **senceres** a Firebase → Firestore → Regles; inclouen també les de LaProductora).
+- Avís del matí: `.github/workflows/avisos.yml` (GitHub Actions) llegeix la fulla i envia els avisos.
+  Necessita els secrets `FULLA` (enllaç de la fulla) i `VAPID_PRIVADA`.
+  A l'ordinador, l'app mostra l'avís de Windows a les 8 si està oberta (es pot obrir sola en encendre).
+
+## Publicar una versió nova
+1. Puja `version` a `package.json`.
+2. `git tag vX.Y.Z && git push origin vX.Y.Z` (o *Actions → Publicar versió → Run workflow*).
+3. Es crea l'instal·lador a *Releases* i es publica la web a GitHub Pages. Les apps s'actualitzen soles.
+
+## Desenvolupament
+```bash
+npm install
+npm start                 # app d'escriptori
+npm run build:web         # web a dist-web/
+npm run build:firebase    # regenerar src/vendor/firebase.js
+node scripts/prova-dades.js fulla.csv   # provar el lector amb un CSV de la fulla
+```

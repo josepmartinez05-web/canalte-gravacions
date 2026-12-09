@@ -1,0 +1,722 @@
+'use strict';
+/* CanalTE Gravacions — calendari (només lectura) de la fulla de planificació
+   + marca compartida «Hi hem anat / No hi hem anat» + avís cada matí. */
+
+const C = window.CANALTE_CONFIG;
+const D = window.Dades;
+const hasApi = typeof window.api !== 'undefined'; // app d'escriptori (Electron)
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => Array.from(document.querySelectorAll(s));
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const avui = () => D.iso(new Date());
+if (hasApi && window.api.emulador) window.CANALTE_EMULADOR = window.api.emulador;
+// Només per a proves en local: ?emu=127.0.0.1:8080 fa servir l'emulador de Firestore
+if (!hasApi && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+  const emu = new URLSearchParams(location.search).get('emu');
+  if (emu) window.CANALTE_EMULADOR = { host: emu.split(':')[0], port: +emu.split(':')[1] };
+}
+
+// ---------- Estat ----------
+function llegirLS(k, def) {
+  try {
+    const v = localStorage.getItem(k);
+    return v == null ? def : JSON.parse(v);
+  } catch (_) {
+    return def;
+  }
+}
+function guardarLS(k, v) {
+  try {
+    localStorage.setItem(k, JSON.stringify(v));
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+const cfg = Object.assign({ fulla: '', nom: '', alies: '', filtre: 'totes', avisEscriptori: true }, llegirLS('ct-cfg', {}));
+const desarCfg = () => guardarLS('ct-cfg', cfg);
+let dades = llegirLS('ct-dades', null); // { fulla, gravacions, dies, actualitzat }
+if (dades && dades.fulla !== cfg.fulla) dades = null;
+let marques = {};
+let marquesError = '';
+let llegint = false;
+let errorFulla = '';
+let vista = 'agenda';
+const ag = { inici: avui(), dies: 7, buscar: '', meves: !!cfg.agMeves, pendents: false };
+let mes = avui().slice(0, 7);
+const tau = { mes: avui().slice(0, 7), buscar: '', meves: false };
+
+const gravacions = () => (dades && dades.gravacions) || [];
+const notaDia = (dia) => (dades && dades.dies && dades.dies[dia]) || '';
+let perDia = {};
+function indexar() {
+  perDia = {};
+  for (const g of gravacions()) (perDia[g.data] = perDia[g.data] || []).push(g);
+}
+indexar();
+
+// ---------- Utilitats ----------
+let toastT;
+function toast(t) {
+  const el = $('#toast');
+  el.textContent = t;
+  el.classList.add('visible');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => el.classList.remove('visible'), 3200);
+}
+function enllacos(t) {
+  return esc(t)
+    .replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u.length > 40 ? u.slice(0, 37) + '…' : u}</a>`)
+    .replace(/(^|[^\d/])((?:\+34 ?)?[6789]\d{2} ?\d{3} ?\d{3})(?!\d)/g, (_, a, n) => `${a}<a href="tel:${n.replace(/ /g, '')}">${n}</a>`);
+}
+const urlMapa = (lloc) => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(lloc);
+const horaCurta = (d) => (d ? `${d.getDate()}/${d.getMonth() + 1} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` : '');
+const fa = (ms) => {
+  const m = Math.round((Date.now() - ms) / 60000);
+  if (m < 1) return 'ara mateix';
+  if (m < 60) return `fa ${m} min`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `fa ${h} h`;
+  return new Date(ms).toLocaleString('ca-ES');
+};
+const esGravacio = (g) => !g.nota;
+const meva = (g) => D.esMeva(g, cfg.alies);
+function coincideix(g, q) {
+  if (!q) return true;
+  const txt = D.normal([g.nom, g.lloc, g.grava, g.apuntat, g.tipus, g.material, g.observacions, g.hora].join(' '));
+  return D.normal(q)
+    .split(' ')
+    .every((p) => txt.includes(p));
+}
+const pendent = (g) => esGravacio(g) && !g.cancellat && !marques[g.id];
+
+// ---------- Llegir la fulla ----------
+async function textFulla(id) {
+  const url = D.urlCSV(id);
+  if (hasApi) return window.api.llegirFulla(url);
+  const r = await fetch(url, { cache: 'no-store' });
+  if (!r.ok) throw new Error(r.status === 404 ? 'No es troba la fulla.' : 'Google ha respost ' + r.status);
+  const t = await r.text();
+  if (/^\s*<(!doctype|html)/i.test(t)) throw new Error('No es pot obrir la fulla. Ha d’estar compartida com «Qualsevol persona amb l’enllaç: lector».');
+  return t;
+}
+async function llegirFulla(manual) {
+  if (!cfg.fulla || llegint) return;
+  llegint = true;
+  errorFulla = '';
+  $('#btnRefrescar').classList.add('girant');
+  pintarEstat();
+  try {
+    const t = await textFulla(cfg.fulla);
+    const r = D.llegirFulla(D.llegirCSV(t));
+    if (!r.gravacions.length) throw new Error('La fulla no té cap gravació. És la fulla correcta?');
+    dades = { fulla: cfg.fulla, gravacions: r.gravacions, dies: r.dies, actualitzat: Date.now() };
+    indexar();
+    if (!guardarLS('ct-dades', dades)) {
+      // massa gran per guardar-ho tot: guardar des de fa 2 mesos
+      const des = D.sumaDies(avui(), -62);
+      guardarLS('ct-dades', { ...dades, gravacions: dades.gravacions.filter((g) => g.data >= des) });
+    }
+    if (manual) toast('✅ Fulla actualitzada');
+  } catch (e) {
+    errorFulla = String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+    if (/Failed to fetch|NetworkError|Load failed/i.test(errorFulla)) errorFulla = 'Sense connexió: es mostra l’última versió guardada.';
+    if (manual) toast('⚠️ ' + errorFulla);
+  } finally {
+    llegint = false;
+    $('#btnRefrescar').classList.remove('girant');
+    pintar();
+  }
+}
+
+function pintarEstat() {
+  const el = $('#estat');
+  el.classList.toggle('error', !!(errorFulla || marquesError));
+  if (llegint) el.textContent = '⏳ Llegint la fulla…';
+  else if (errorFulla) el.textContent = '⚠️ ' + errorFulla + (dades ? ` (dades ${fa(dades.actualitzat)})` : '');
+  else if (marquesError) el.textContent = '⚠️ ' + marquesError;
+  else if (dades) el.textContent = `Fulla llegida ${fa(dades.actualitzat)} · ${gravacions().filter(esGravacio).length} gravacions`;
+  else el.textContent = '';
+}
+
+// ---------- Targeta d'una gravació ----------
+function blocMarca(g) {
+  const m = marques[g.id];
+  const qui = m
+    ? `<span class="g-qui">${m.estat === 'anat' ? 'Hi hem anat' : 'No hi hem anat'} · marcat per <b>${esc(m.nom || '?')}</b> ${horaCurta(m.quan)}</span>`
+    : g.data < avui() && !g.cancellat
+    ? '<span class="g-qui pendent">⏳ Sense marcar</span>'
+    : '';
+  return `<div class="g-marca" data-id="${esc(g.id)}">
+    <button class="si ${m && m.estat === 'anat' ? 'on' : ''}" data-marca="anat">✅ Hi hem anat</button>
+    <button class="no ${m && m.estat === 'noanat' ? 'on' : ''}" data-marca="noanat">❌ No hi hem anat</button>
+    ${qui}
+  </div>`;
+}
+function targeta(g, ambData) {
+  if (g.nota)
+    return `<div class="nota">📌 ${g.apuntat ? `<b>${esc(g.apuntat)}:</b> ` : ''}${enllacos(g.nom || g.observacions || g.material)}${g.nom && g.observacions ? '\n' + enllacos(g.observacions) : ''}</div>`;
+  const m = marques[g.id];
+  const camp = (et, v, html) => (v ? `<dt>${et}</dt><dd>${html || enllacos(v)}</dd>` : '');
+  return `<article class="grav ${m ? 'e-' + m.estat : ''} ${g.cancellat ? 'cancel' : ''}">
+    <div class="g-cap">
+      ${g.hora ? `<span class="g-hora">🕒 ${esc(g.hora)}</span>` : ''}
+      ${g.tipus ? `<span class="g-tipus">${esc(g.tipus)}</span>` : ''}
+      ${g.cancellat ? '<span class="g-cancel">CANCEL·LAT</span>' : ''}
+      ${ambData ? `<span class="suau">${esc(D.dataLlarga(g.data))}</span>` : ''}
+    </div>
+    <div class="g-nom">${enllacos(g.nom || '(sense títol)')}</div>
+    <dl class="g-camps">
+      ${camp('📍 Lloc', g.lloc, `<a href="${urlMapa(g.lloc)}" target="_blank" rel="noopener">${esc(g.lloc)}</a>`)}
+      ${camp('🎥 Grava', g.grava)}
+      ${camp('✍️ Apuntat per', g.apuntat)}
+      ${camp('🎬 Tipus', g.tipus)}
+      ${camp('🎒 Material', g.material)}
+      ${camp('📝 Observacions', g.observacions)}
+    </dl>
+    ${blocMarca(g)}
+  </article>`;
+}
+
+// ---------- Agenda ----------
+function blocDia(dia, llista, mostrarBuit) {
+  const nota = notaDia(dia);
+  const n = llista.filter(esGravacio).length;
+  if (!llista.length && !mostrarBuit) return '';
+  const grav = llista.filter(esGravacio);
+  const notes = llista.filter((g) => g.nota);
+  return `<section class="dia ${dia === avui() ? 'avui' : ''}" data-dia="${dia}">
+    <div class="dia-cap"><h2>${esc(D.dataLlarga(dia, dia.slice(0, 4) !== avui().slice(0, 4)))}</h2><span class="compte">${n ? (n === 1 ? '1 gravació' : n + ' gravacions') : ''}</span></div>
+    ${nota ? `<div class="nota-dia">${enllacos(nota)}</div>` : ''}
+    ${notes.map((g) => targeta(g)).join('')}
+    ${grav.length ? `<div class="targetes">${grav.map((g) => targeta(g)).join('')}</div>` : `<div class="buit">${dades ? 'No hi ha cap gravació apuntada.' : ''}</div>`}
+  </section>`;
+}
+function renderAgenda() {
+  $('#agData').value = ag.inici;
+  $('#agMeves').checked = ag.meves;
+  const des = D.sumaDies(avui(), -30);
+  const pend = gravacions().filter((g) => g.data >= des && g.data < avui() && pendent(g) && (!ag.meves || meva(g)));
+  const bp = $('#agPendents');
+  bp.textContent = ag.pendents ? '✖ Tornar a l’agenda' : `⏳ Sense marcar (${pend.length})`;
+  bp.className = 'xip ' + (ag.pendents ? 'actiu' : pend.length ? 'avis' : '');
+  bp.classList.toggle('hidden', !ag.pendents && !pend.length);
+  const filtre = (g) => (!ag.meves || meva(g) || g.nota) && coincideix(g, ag.buscar);
+  let h = '';
+  if (!dades) {
+    h = `<p class="buit">${cfg.fulla ? '⏳ Carregant la fulla…' : ''}</p>`;
+  } else if (ag.buscar || ag.pendents) {
+    const llista = ag.pendents ? pend : gravacions().filter((g) => esGravacio(g) && filtre(g));
+    const grups = {};
+    llista.slice(0, 400).forEach((g) => (grups[g.data] = grups[g.data] || []).push(g));
+    const dies = Object.keys(grups).sort();
+    h = dies.length
+      ? (llista.length > 400 ? '<p class="suau">Es mostren les 400 primeres. Afina la cerca.</p>' : '') + dies.map((d) => blocDia(d, grups[d], true)).join('')
+      : `<p class="buit">${ag.pendents ? 'Totes les gravacions dels últims 30 dies estan marcades. 👏' : 'No s’ha trobat res.'}</p>`;
+  } else {
+    for (let i = 0; i < ag.dies; i++) {
+      const d = D.sumaDies(ag.inici, i);
+      h += blocDia(d, (perDia[d] || []).filter(filtre), true);
+    }
+  }
+  $('#agLlista').innerHTML = h;
+  $('#agMes').parentElement.classList.toggle('hidden', !!(ag.buscar || ag.pendents || !dades));
+}
+function anarDia(dia) {
+  ag.inici = dia;
+  ag.dies = 7;
+  ag.pendents = false;
+  ag.buscar = '';
+  $('#agBuscar').value = '';
+  mostrarVista('agenda');
+  window.scrollTo({ top: 0 });
+}
+
+// ---------- Mes ----------
+function renderMes() {
+  const [y, m] = mes.split('-').map(Number);
+  $('#mesTitol').textContent = `${D.NOMS_MES[m - 1]} ${y}`;
+  const primer = new Date(y, m - 1, 1);
+  const inici = new Date(y, m - 1, 1 - ((primer.getDay() + 6) % 7));
+  let h = ['Dl', 'Dt', 'Dc', 'Dj', 'Dv', 'Ds', 'Dg'].map((d) => `<div class="c-dow">${d}</div>`).join('');
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(inici.getFullYear(), inici.getMonth(), inici.getDate() + i);
+    if (i === 35 && d.getMonth() !== m - 1) break;
+    const dia = D.iso(d);
+    const llista = (perDia[dia] || []).filter(esGravacio);
+    const color = (g) => (marques[g.id] ? 'p-' + marques[g.id].estat : g.data < avui() && !g.cancellat ? 'p-pendent' : 'p-futur');
+    const punt = (g) => `<i class="${color(g)}" style="${color(g) === 'p-futur' ? 'background:var(--blau)' : ''}"></i>`;
+    h += `<button class="c-dia ${d.getMonth() !== m - 1 ? 'fora' : ''} ${dia === avui() ? 'avui' : ''}" data-dia="${dia}">
+      <span class="c-num">${d.getDate()}${llista.length ? `<span class="c-n">${llista.length}</span>` : ''}</span>
+      ${notaDia(dia) ? `<span class="c-nota" title="${esc(notaDia(dia))}">${esc(notaDia(dia))}</span>` : ''}
+      ${llista
+        .slice(0, 4)
+        .map((g) => `<span class="c-item" title="${esc([g.hora, g.nom, g.lloc, g.grava].filter(Boolean).join(' · '))}">${punt(g)}${esc(g.hora ? g.hora + ' ' : '')}${esc(g.nom || g.lloc)}</span>`)
+        .join('')}
+      ${llista.length > 4 ? `<span class="c-mes">+${llista.length - 4} més</span>` : ''}
+      <span class="c-punts">${llista.slice(0, 12).map(punt).join('')}</span>
+    </button>`;
+  }
+  $('#mesGraella').innerHTML = h;
+}
+const moureMes = (ym, n) => {
+  const [y, m] = ym.split('-').map(Number);
+  const d = new Date(y, m - 1 + n, 1);
+  return `${d.getFullYear()}-${D.pad(d.getMonth() + 1)}`;
+};
+
+// ---------- Taula ----------
+function renderTaula() {
+  const [y, m] = tau.mes.split('-').map(Number);
+  $('#tauTitol').textContent = `${D.NOMS_MES[m - 1]} ${y}`;
+  $('#tauMeves').checked = tau.meves;
+  const llista = gravacions().filter((g) => g.data.startsWith(tau.mes) && esGravacio(g) && (!tau.meves || meva(g)) && coincideix(g, tau.buscar));
+  let h = `<thead><tr><th>Hora</th><th>Tipus</th><th>Tema</th><th>Lloc</th><th>Grava</th><th>Apuntat per</th><th>Material</th><th>Observacions</th><th>Hi hem anat?</th></tr></thead><tbody>`;
+  let dia = '';
+  for (const g of llista) {
+    if (g.data !== dia) {
+      dia = g.data;
+      h += `<tr class="cap-dia"><td colspan="9">${esc(D.dataLlarga(dia))}${notaDia(dia) ? ` <small>· ${esc(notaDia(dia))}</small>` : ''}</td></tr>`;
+    }
+    const mk = marques[g.id];
+    h += `<tr class="${g.cancellat ? 'cancel' : ''}">
+      <td>${esc(g.hora)}</td><td>${esc(g.tipus)}</td><td class="tema">${enllacos(g.nom)}${g.cancellat ? ' <span class="g-cancel">CANCEL·LAT</span>' : ''}</td>
+      <td>${esc(g.lloc)}</td><td>${esc(g.grava)}</td><td>${esc(g.apuntat)}</td><td>${esc(g.material)}</td><td class="obs">${enllacos(g.observacions)}</td>
+      <td class="anat"><select data-id="${esc(g.id)}" class="${mk ? mk.estat : ''}" aria-label="Hi hem anat?">
+        <option value="">—</option><option value="anat" ${mk && mk.estat === 'anat' ? 'selected' : ''}>✅ Sí</option><option value="noanat" ${mk && mk.estat === 'noanat' ? 'selected' : ''}>❌ No</option>
+      </select>${mk ? `<small>${esc(mk.nom)} · ${horaCurta(mk.quan)}</small>` : ''}</td></tr>`;
+  }
+  if (!llista.length) h += `<tr><td colspan="9" class="suau">${dades ? 'No hi ha gravacions.' : '⏳ Carregant…'}</td></tr>`;
+  $('#taula').innerHTML = h + '</tbody>';
+}
+
+// ---------- Marcar "Hi hem anat" ----------
+async function marcar(id, estat) {
+  const g = gravacions().find((x) => x.id === id);
+  if (!g) return;
+  if (!Nuvol.actiu()) return toast('⚠️ No hi ha connexió amb la base compartida');
+  const abans = marques[id];
+  const nou = abans && abans.estat === estat ? null : estat; // tornar a prémer = desmarcar
+  if (nou) marques[id] = { estat: nou, nom: cfg.nom, quan: new Date() };
+  else delete marques[id];
+  pintar();
+  try {
+    await Nuvol.marcar(g, nou, cfg.nom);
+  } catch (e) {
+    if (abans) marques[id] = abans;
+    else delete marques[id];
+    pintar();
+    toast('⚠️ No s’ha pogut guardar: ' + ((e && e.code) || e));
+  }
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-marca]');
+  if (!b) return;
+  const id = b.closest('[data-id]').dataset.id;
+  if (!cfg.nom) return demanarBenvinguda();
+  marcar(id, b.dataset.marca);
+});
+$('#taula').addEventListener('change', (e) => {
+  const s = e.target.closest('select[data-id]');
+  if (!s) return;
+  const id = s.dataset.id;
+  const v = s.value;
+  const actual = marques[id] && marques[id].estat;
+  if (v === (actual || '')) return;
+  marcar(id, v || actual); // buit = desmarcar (prémer el mateix estat)
+});
+
+// ---------- Vistes ----------
+function mostrarVista(v) {
+  vista = v;
+  $$('.menu button').forEach((b) => b.classList.toggle('actiu', b.dataset.vista === v));
+  $$('.vista').forEach((s) => s.classList.toggle('actiu', s.id === 'v-' + v));
+  pintar();
+}
+function pintar() {
+  pintarEstat();
+  if (vista === 'agenda') renderAgenda();
+  else if (vista === 'mes') renderMes();
+  else if (vista === 'taula') renderTaula();
+  else if (vista === 'config') renderConfig();
+}
+$('#menu').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-vista]');
+  if (b) mostrarVista(b.dataset.vista);
+});
+$('#btnRefrescar').addEventListener('click', () => llegirFulla(true));
+
+$('#agAnt').addEventListener('click', () => ((ag.inici = D.sumaDies(ag.inici, -7)), (ag.dies = 7), renderAgenda()));
+$('#agSeg').addEventListener('click', () => ((ag.inici = D.sumaDies(ag.inici, 7)), (ag.dies = 7), renderAgenda()));
+$('#agAvui').addEventListener('click', () => anarDia(avui()));
+$('#agData').addEventListener('change', (e) => e.target.value && anarDia(e.target.value));
+$('#agMes').addEventListener('click', () => ((ag.dies += 7), renderAgenda()));
+let buscarT;
+$('#agBuscar').addEventListener('input', (e) => {
+  clearTimeout(buscarT);
+  buscarT = setTimeout(() => ((ag.buscar = e.target.value.trim()), (ag.pendents = false), renderAgenda()), 200);
+});
+$('#agMeves').addEventListener('change', (e) => {
+  if (e.target.checked && !cfg.alies) {
+    e.target.checked = false;
+    toast('Primer posa com surts a la fulla (Configuració)');
+    mostrarVista('config');
+    $('#cfgAlies').focus();
+    return;
+  }
+  ag.meves = cfg.agMeves = e.target.checked;
+  desarCfg();
+  renderAgenda();
+});
+$('#agPendents').addEventListener('click', () => ((ag.pendents = !ag.pendents), renderAgenda()));
+
+$('#mesAnt').addEventListener('click', () => ((mes = moureMes(mes, -1)), renderMes()));
+$('#mesSeg').addEventListener('click', () => ((mes = moureMes(mes, 1)), renderMes()));
+$('#mesAvui').addEventListener('click', () => ((mes = avui().slice(0, 7)), renderMes()));
+$('#mesGraella').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-dia]');
+  if (b) anarDia(b.dataset.dia);
+});
+$('#tauAnt').addEventListener('click', () => ((tau.mes = moureMes(tau.mes, -1)), renderTaula()));
+$('#tauSeg').addEventListener('click', () => ((tau.mes = moureMes(tau.mes, 1)), renderTaula()));
+$('#tauAvui').addEventListener('click', () => ((tau.mes = avui().slice(0, 7)), renderTaula()));
+$('#tauBuscar').addEventListener('input', (e) => {
+  clearTimeout(buscarT);
+  buscarT = setTimeout(() => ((tau.buscar = e.target.value.trim()), renderTaula()), 200);
+});
+$('#tauMeves').addEventListener('change', (e) => {
+  if (e.target.checked && !cfg.alies) {
+    e.target.checked = false;
+    toast('Primer posa com surts a la fulla (Configuració)');
+    return mostrarVista('config');
+  }
+  tau.meves = e.target.checked;
+  renderTaula();
+});
+
+// ---------- Configuració ----------
+const enllacInvitacio = () => (cfg.fulla ? C.web + '#fulla=' + cfg.fulla : '');
+function renderConfig() {
+  if (document.activeElement !== $('#cfgNom')) $('#cfgNom').value = cfg.nom;
+  if (document.activeElement !== $('#cfgAlies')) $('#cfgAlies').value = cfg.alies;
+  $('#cfgFiltre').value = cfg.filtre;
+  $('#cfgInvitacio').value = enllacInvitacio();
+  $('#cfgFulla').innerHTML = cfg.fulla
+    ? `<p>${errorFulla ? `<span class="error">⚠️ ${esc(errorFulla)}</span>` : '<span class="ok">✅ Connectada</span>'}${dades ? ` · llegida ${fa(dades.actualitzat)} · ${gravacions().filter(esGravacio).length} gravacions` : ''}</p>
+       <p class="suau">L’app llegeix la fulla en obrir-se i cada 10 minuts. No hi escriu mai.</p>`
+    : '<p class="error">Encara no has posat l’enllaç de la fulla.</p>';
+  pintarAvisos();
+  pintarVersio();
+}
+$('#cfgNom').addEventListener('change', (e) => {
+  cfg.nom = e.target.value.trim();
+  desarCfg();
+  actualitzarSub();
+  toast('Desat');
+});
+$('#cfgAlies').addEventListener('change', (e) => {
+  cfg.alies = e.target.value.trim();
+  desarCfg();
+  actualitzarSub();
+  toast('Desat');
+});
+$('#cfgFiltre').addEventListener('change', (e) => {
+  if (e.target.value === 'meves' && !cfg.alies) {
+    e.target.value = 'totes';
+    toast('Primer posa com surts a la fulla (a dalt)');
+    return $('#cfgAlies').focus();
+  }
+  cfg.filtre = e.target.value;
+  desarCfg();
+  actualitzarSub();
+  toast('Desat');
+});
+$('#cfgCopiar').addEventListener('click', async () => {
+  const t = enllacInvitacio();
+  try {
+    await navigator.clipboard.writeText(t);
+  } catch (_) {
+    $('#cfgInvitacio').select();
+    document.execCommand('copy');
+  }
+  toast('📋 Enllaç copiat');
+});
+$('#cfgCanviarFulla').addEventListener('click', () => demanarBenvinguda(true));
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-url-config]');
+  if (!a) return;
+  e.preventDefault();
+  const url = C[a.dataset.urlConfig];
+  if (hasApi) window.api.obrirExtern(url);
+  else window.open(url, '_blank', 'noopener');
+});
+
+async function pintarVersio() {
+  const el = $('#cfgVersio');
+  if (hasApi) {
+    el.textContent = 'Versió ' + (await window.api.versio()) + ' · ordinador';
+    pintarActualitzacio(await window.api.actEstat());
+  } else el.textContent = window.CT_VERSIO ? 'Versió ' + window.CT_VERSIO + ' · web' : 'Versió web';
+}
+function pintarActualitzacio(e) {
+  const el = $('#cfgAct');
+  if (!hasApi || !el) return;
+  const t = {
+    buscant: '🔎 Buscant actualitzacions…',
+    'al-dia': '✅ Tens l’última versió.',
+    descarregant: `⬇️ Descarregant la versió nova… ${e.percent || 0}%`,
+    llesta: `✅ Versió ${e.versio} llesta.`,
+    error: '⚠️ ' + (e.missatge || 'Error'),
+  }[e.estat];
+  el.innerHTML = `<p class="suau">${esc(t || '')}</p><div class="botons">${
+    e.estat === 'llesta' ? '<button class="btn primari" id="actInstallar">Reiniciar i actualitzar</button>' : '<button class="btn" id="actBuscar">Buscar actualitzacions</button>'
+  }</div>`;
+}
+if (hasApi) window.api.onActEstat((e) => vista === 'config' && pintarActualitzacio(e));
+document.addEventListener('click', async (e) => {
+  if (e.target.id === 'actBuscar') pintarActualitzacio(await window.api.actBuscar());
+  if (e.target.id === 'actInstallar') window.api.actInstallar();
+});
+
+// ---------- Avisos ----------
+// Ordinador: avís de Windows a les 8 si l'app està oberta (o en obrir-la al matí)
+const gravacionsDia = (dia, filtre) => (perDia[dia] || []).filter((g) => esGravacio(g) && !g.cancellat && (filtre !== 'meves' || meva(g)));
+async function revisarAvisEscriptori() {
+  if (!hasApi || cfg.avisEscriptori === false || !cfg.fulla) return;
+  const ara = new Date();
+  const dia = avui();
+  if (ara.getHours() < C.horaAvis || ara.getHours() >= 14) return;
+  if (llegirLS('ct-avis-fet', '') === dia) return;
+  if (!dades || Date.now() - dades.actualitzat > 30 * 60000) {
+    if (!llegint) await llegirFulla();
+    if (!dades || Date.now() - dades.actualitzat > 30 * 60000) return; // es tornarà a provar d'aquí a un minut
+  }
+  guardarLS('ct-avis-fet', dia);
+  const llista = gravacionsDia(dia, cfg.filtre);
+  if (!llista.length) return;
+  const a = D.textAvis(llista, dia);
+  window.api.avis(a.titol, a.cos, dia);
+}
+if (hasApi) {
+  setInterval(revisarAvisEscriptori, 60 * 1000);
+  window.api.onAvisObrir((dia) => anarDia(dia || avui()));
+}
+
+// Mòbil: avisos push (els envia GitHub cada matí)
+const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const installada = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+const pushPossible = () => !hasApi && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && window.isSecureContext;
+const pushActiu = () => llegirLS('ct-push', false) && 'Notification' in window && Notification.permission === 'granted';
+const idSub = (endpoint) => 's' + D.hash(endpoint) + D.hash(endpoint.split('').reverse().join('')) + endpoint.length;
+function bytesB64(b64) {
+  const p = '='.repeat((4 - (b64.length % 4)) % 4);
+  const s = atob((b64 + p).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(s, (c) => c.charCodeAt(0));
+}
+async function activarPush() {
+  if (esIOS && !installada()) {
+    alert('A l’iPhone els avisos només funcionen amb l’app installada:\n\n1. Obre aquesta pàgina amb Safari.\n2. Botó Compartir (quadrat amb fletxa) → «Afegeix a la pantalla d’inici».\n3. Obre l’app des de la icona nova i activa els avisos des d’aquí.');
+    return;
+  }
+  if (!pushPossible()) return alert('Aquest navegador no permet avisos. Fes servir Chrome (Android) o Safari (iPhone, amb l’app installada).');
+  if (!Nuvol.actiu()) return toast('⚠️ No hi ha connexió amb la base compartida');
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') return alert('Has de permetre les notificacions per rebre l’avís del matí. Ho pots canviar a la configuració del mòbil (Notificacions → Gravacions).');
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytesB64(C.vapidPublica) });
+    await Nuvol.guardarSub(idSub(sub.endpoint), sub, cfg);
+    guardarLS('ct-push', true);
+    reg.showNotification('🔔 Avisos activats', { body: 'Cada matí a les 8 rebràs les gravacions del dia.', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' }).catch(() => {});
+    toast('🔔 Avisos activats');
+  } catch (e) {
+    alert('No s’han pogut activar els avisos: ' + ((e && e.message) || e));
+  }
+  pintarAvisos();
+}
+async function desactivarPush() {
+  guardarLS('ct-push', false);
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) {
+      await Nuvol.esborrarSub(idSub(sub.endpoint)).catch(() => {});
+      await sub.unsubscribe();
+    }
+  } catch (_) {}
+  toast('Avisos desactivats');
+  pintarAvisos();
+}
+async function actualitzarSub() {
+  if (!pushActiu() || !Nuvol.actiu()) return;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) await Nuvol.guardarSub(idSub(sub.endpoint), sub, cfg);
+  } catch (_) {}
+}
+async function pintarAvisos() {
+  const el = $('#cfgAvisos');
+  if (hasApi) {
+    const inici = await window.api.iniciEstat();
+    el.innerHTML = `
+      <label class="fila-check"><span>Avís de Windows a les 8 amb les gravacions del dia</span><input type="checkbox" id="avEscriptori" ${cfg.avisEscriptori !== false ? 'checked' : ''} /></label>
+      ${inici === null ? '' : `<label class="fila-check"><span>Obrir l’app en encendre l’ordinador <small>(perquè l’avís arribi encara que no l’obris)</small></span><input type="checkbox" id="avInici" ${inici ? 'checked' : ''} /></label>`}
+      <p class="suau">Al mòbil, instal·la l’app i activa-hi els avisos: t’arriben encara que l’ordinador estigui apagat.</p>
+      <div class="botons"><button class="btn" id="avProva">Provar l’avís</button></div>`;
+    return;
+  }
+  if (!pushPossible() && !(esIOS && !installada())) {
+    el.innerHTML = '<p class="error">Aquest navegador no permet avisos. Fes servir Chrome (Android) o Safari (iPhone).</p>';
+    return;
+  }
+  const actiu = pushActiu();
+  el.innerHTML = actiu
+    ? `<p class="ok">✅ Avisos activats en aquest mòbil.</p><div class="botons"><button class="btn" id="avProva">Provar l’avís</button><button class="btn" id="avDesactivar">Desactivar</button></div>`
+    : `${esIOS && !installada() ? '<p class="suau">📱 A l’iPhone, primer afegeix l’app a la pantalla d’inici (mira «Instal·lar-la al mòbil»).</p>' : ''}
+       <div class="botons"><button class="btn primari" id="avActivar">🔔 Activar els avisos</button></div>`;
+}
+document.addEventListener('click', async (e) => {
+  const id = e.target.id;
+  if (id === 'avActivar') activarPush();
+  else if (id === 'avDesactivar') desactivarPush();
+  else if (id === 'avProva') {
+    const dia = avui();
+    const a = D.textAvis(gravacionsDia(dia, cfg.filtre), dia);
+    const cos = a.total ? a.cos : 'Avui no hi ha gravacions apuntades.';
+    if (hasApi) window.api.avis(a.titol, cos, dia);
+    else {
+      const reg = await navigator.serviceWorker.ready;
+      reg.showNotification(a.titol, { body: cos, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: a.tag, data: { dia } });
+    }
+  }
+});
+document.addEventListener('change', async (e) => {
+  if (e.target.id === 'avEscriptori') {
+    cfg.avisEscriptori = e.target.checked;
+    desarCfg();
+  } else if (e.target.id === 'avInici') {
+    e.target.checked = !!(await window.api.iniciPosar(e.target.checked));
+  }
+});
+if ('serviceWorker' in navigator && !hasApi)
+  navigator.serviceWorker.addEventListener('message', (e) => e.data && e.data.obrirDia && anarDia(e.data.obrirDia));
+
+// ---------- Benvinguda i connexió ----------
+function demanarBenvinguda(canviarFulla) {
+  const necessitaFulla = !cfg.fulla || canviarFulla;
+  $('#bvFullaBox').classList.toggle('hidden', !necessitaFulla);
+  $('#bvFulla').value = canviarFulla ? '' : '';
+  $('#bvNom').value = cfg.nom;
+  $('#bvError').textContent = '';
+  $('#benvinguda').classList.remove('hidden');
+  (necessitaFulla ? $('#bvFulla') : $('#bvNom')).focus();
+}
+$('#bvEntrar').addEventListener('click', async () => {
+  const fullaVisible = !$('#bvFullaBox').classList.contains('hidden');
+  const id = fullaVisible ? D.idFulla($('#bvFulla').value) : cfg.fulla;
+  const nom = $('#bvNom').value.trim();
+  const err = $('#bvError');
+  if (!id) return (err.textContent = 'Enganxa l’enllaç de la fulla de Google (comença per https://docs.google.com/spreadsheets/…).');
+  if (!nom) return (err.textContent = 'Escriu el teu nom.');
+  const b = $('#bvEntrar');
+  if (fullaVisible && id !== cfg.fulla) {
+    b.disabled = true;
+    b.textContent = 'Comprovant la fulla…';
+    try {
+      const r = D.llegirFulla(D.llegirCSV(await textFulla(id)));
+      if (!r.gravacions.length) throw new Error('Aquesta fulla no té gravacions. És la de planificació?');
+    } catch (e) {
+      err.textContent = String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+      return;
+    } finally {
+      b.disabled = false;
+      b.textContent = 'Entrar';
+    }
+    cfg.fulla = id;
+    dades = null;
+    marques = {};
+    indexar();
+  }
+  cfg.nom = nom;
+  if (!cfg.alies) cfg.alies = nom.split(/\s+/)[0];
+  desarCfg();
+  $('#benvinguda').classList.add('hidden');
+  connectar();
+});
+$('#bvNom').addEventListener('keydown', (e) => e.key === 'Enter' && $('#bvEntrar').click());
+$('#bvFulla').addEventListener('keydown', (e) => e.key === 'Enter' && $('#bvNom').focus());
+
+let connectada = '';
+async function connectar() {
+  if (!cfg.fulla) return;
+  pintar();
+  if (connectada !== cfg.fulla) {
+    connectada = cfg.fulla;
+    try {
+      const clau = await D.clauFulla(cfg.fulla);
+      if (Nuvol.iniciar(clau))
+        Nuvol.escoltarMarques((m, e) => {
+          if (e) {
+            marquesError = /permission/i.test(e.code || e.message)
+              ? 'La base compartida no deixa llegir les marques (falten les regles de Firebase).'
+              : 'No es poden carregar les marques: ' + (e.code || e.message);
+          } else {
+            marquesError = '';
+            marques = m;
+          }
+          pintar();
+        });
+    } catch (e) {
+      marquesError = 'No es pot connectar amb la base compartida.';
+    }
+  }
+  await llegirFulla();
+  revisarAvisEscriptori();
+  actualitzarSub();
+}
+
+// Enllaç d'invitació (#fulla=...) o obrir un dia des d'un avís (#dia=...)
+function llegirHash() {
+  const h = location.hash;
+  const f = D.idFulla(h);
+  if (f && f !== cfg.fulla) {
+    cfg.fulla = f;
+    dades = null;
+    marques = {};
+    indexar();
+    desarCfg();
+  }
+  const d = /dia=(\d{4}-\d{2}-\d{2})/.exec(h);
+  if (d) anarDia(d[1]);
+  // A l'iPhone es deixa l'enllaç perquè «Afegeix a la pantalla d'inici» el conservi
+  if (/dia=/.test(h) || (f && !esIOS)) history.replaceState(null, '', location.pathname + location.search);
+}
+window.addEventListener('hashchange', () => {
+  llegirHash();
+  connectar();
+});
+
+// Tornar a llegir la fulla: cada 10 minuts i en tornar a l'app
+setInterval(() => document.visibilityState === 'visible' && llegirFulla(), 10 * 60 * 1000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (!dades || Date.now() - dades.actualitzat > 5 * 60 * 1000) llegirFulla();
+  else pintar();
+});
+// Canvi de dia amb l'app oberta
+let diaActual = avui();
+setInterval(() => {
+  if (avui() !== diaActual) {
+    if (ag.inici === diaActual) ag.inici = avui();
+    diaActual = avui();
+    pintar();
+  }
+}, 60 * 1000);
+
+// ---------- Inici ----------
+llegirHash();
+if (!cfg.fulla || !cfg.nom) demanarBenvinguda();
+pintar();
+connectar();

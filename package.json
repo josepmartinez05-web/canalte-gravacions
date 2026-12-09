@@ -1,0 +1,54 @@
+{
+  "name": "canalte-gravacions",
+  "productName": "CanalTE Gravacions",
+  "version": "1.0.0",
+  "description": "CanalTE Gravacions: calendari de les gravacions de la fulla de planificació",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win",
+    "build:firebase": "esbuild nuvol/firebase-entry.js --bundle --format=iife --global-name=FB --minify --target=chrome110,safari15 --outfile=src/vendor/firebase.js",
+    "build:web": "node scripts/build-web.js",
+    "avis": "node scripts/avis-mati.js",
+    "test": "node scripts/prova-dades.js"
+  },
+  "build": {
+    "appId": "cat.canalte.gravacions",
+    "productName": "CanalTE Gravacions",
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "build/icon.png"
+    ],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.ico",
+      "artifactName": "CanalTE-Gravacions-Instalar-${version}.${ext}"
+    },
+    "directories": { "buildResources": "build" },
+    "publish": [
+      { "provider": "github", "owner": "josepmartinez05-web", "repo": "canalte-gravacions", "releaseType": "release" }
+    ],
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "CanalTE Gravacions",
+      "deleteAppDataOnUninstall": false
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "firebase": "^13.4.0"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "web-push": "^3.6.7"
+  },
+  "author": "CanalTE",
+  "repository": { "type": "git", "url": "https://github.com/josepmartinez05-web/canalte-gravacions.git" }
+}

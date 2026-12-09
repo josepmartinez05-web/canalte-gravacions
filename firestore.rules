@@ -1,0 +1,75 @@
+rules_version = '2';
+// Regles del projecte Firebase compartit: LaProductora + CanalTE Gravacions.
+// IMPORTANT: a la consola de Firebase s'han d'enganxar SENCERES (les dues apps fan servir el mateix projecte).
+// ---- LaProductora ----
+// Reglas de seguridad de LaProductora.
+// Solo las cuentas que están en config/miembros.emails pueden ver o cambiar datos.
+// Solo los administradores (config/miembros.admins) pueden añadir o quitar usuarios.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function correo() {
+      return request.auth.token.email.lower();
+    }
+    function miembros() {
+      return get(/databases/$(database)/documents/config/miembros).data;
+    }
+    function esMiembro() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/config/miembros)
+        && correo() in miembros().emails;
+    }
+    function esAdmin() {
+      return esMiembro() && correo() in miembros().admins;
+    }
+
+    match /config/miembros {
+      allow read: if request.auth != null && (resource == null || correo() in resource.data.emails);
+      // La primera persona que entra queda como administradora
+      allow create: if request.auth != null
+        && request.resource.data.emails == [correo()]
+        && request.resource.data.admins == [correo()];
+      allow update: if esAdmin();
+      allow delete: if false;
+    }
+    match /config/ajustes {
+      allow read, write: if esMiembro();
+    }
+    match /materiales/{id} {
+      allow read, write: if esMiembro();
+    }
+    match /presupuestos/{id} {
+      allow read, write: if esMiembro();
+    }
+
+    // ---- CanalTE Gravacions ----
+    // Tot va dins canalte/{clau}: la clau surt de l'enllaç de la fulla, així que només qui té
+    // l'enllaç de la fulla pot trobar les dades. No cal iniciar sessió.
+    function textCurt(v, max) {
+      return v is string && v.size() <= max;
+    }
+    match /canalte/{clau}/marques/{id} {
+      allow read, delete: if clau.size() == 32;
+      allow create, update: if clau.size() == 32 && id.size() <= 60
+        && request.resource.data.keys().hasOnly(['estat', 'nom', 'quan', 'data', 'titol'])
+        && request.resource.data.estat in ['anat', 'noanat']
+        && textCurt(request.resource.data.nom, 60)
+        && request.resource.data.quan == request.time
+        && textCurt(request.resource.data.get('data', ''), 10)
+        && textCurt(request.resource.data.get('titol', ''), 300);
+    }
+    match /canalte/{clau}/subs/{id} {
+      allow read, delete: if clau.size() == 32;
+      allow create, update: if clau.size() == 32 && id.size() <= 80
+        && request.resource.data.keys().hasOnly(['endpoint', 'claus', 'nom', 'alies', 'filtre', 'quan'])
+        && textCurt(request.resource.data.endpoint, 1000)
+        && request.resource.data.endpoint.matches('https://.*')
+        && request.resource.data.claus is map
+        && textCurt(request.resource.data.claus.p256dh, 200)
+        && textCurt(request.resource.data.claus.auth, 100)
+        && textCurt(request.resource.data.nom, 60)
+        && textCurt(request.resource.data.alies, 120)
+        && request.resource.data.filtre in ['totes', 'meves']
+        && request.resource.data.quan == request.time;
+    }
+  }
+}

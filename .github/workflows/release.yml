@@ -1,0 +1,57 @@
+# Publica una versió nova de CanalTE Gravacions:
+#  - l'instal·lador de Windows a Releases (les apps instal·lades l'agafen soles)
+#  - la versió web / mòbil a GitHub Pages
+# Es llança en pujar una etiqueta v* o a mà (Actions → Publicar versió → Run workflow).
+name: Publicar versió
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Crear l'instal·lador de Windows
+        run: npx electron-builder --win --publish never
+      - name: Crear la release i pujar-hi l'instal·lador
+        shell: bash
+        run: |
+          V="v$(node -p "require('./package.json').version")"
+          gh release view "$V" >/dev/null 2>&1 || gh release create "$V" --title "CanalTE Gravacions $V" --notes "Versió $V" --target "$GITHUB_SHA"
+          gh release upload "$V" dist/*.exe dist/*.blockmap dist/latest.yml --clobber
+
+  web:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publicar.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Preparar la versió web
+        run: node scripts/build-web.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist-web
+      - id: publicar
+        uses: actions/deploy-pages@v4
