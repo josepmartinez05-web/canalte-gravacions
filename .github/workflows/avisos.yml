@@ -1,4 +1,6 @@
 # Avís de cada matí: a les 8 (hora d'Espanya) envia als mòbils les gravacions del dia.
+# El llança l'script de la fulla a les 8 (és puntual); l'horari de GitHub de sota només és de reserva
+# (GitHub de vegades se'l salta). Cada dia s'envia una sola vegada.
 # Necessita dos secrets (Settings → Secrets and variables → Actions):
 #   FULLA          enllaç de la fulla de planificació
 #   VAPID_PRIVADA  clau privada dels avisos
@@ -11,6 +13,10 @@ on:
     - cron: '40 5 * * *'
     - cron: '40 6 * * *'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'ara = prova (envia de seguida) · programat = l’avís del dia (una sola vegada)'
+        default: ara
 
 permissions:
   contents: read
@@ -25,16 +31,26 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: actions/cache/restore@v4
+        with:
+          path: .estat
+          key: avis-mati-${{ github.run_id }}
+          restore-keys: avis-mati-
       - name: Instal·lar web-push
         run: npm install --prefix "$RUNNER_TEMP/wp" --no-save web-push@3
       - name: Enviar l'avís
         env:
           FULLA: ${{ secrets.FULLA }}
           VAPID_PRIVADA: ${{ secrets.VAPID_PRIVADA }}
-          MODE: ${{ github.event_name == 'workflow_dispatch' && 'ara' || 'auto' }}
+          MODE: ${{ github.event_name == 'workflow_dispatch' && (inputs.mode || 'ara') || 'auto' }}
           PROGRAMACIO: ${{ github.event.schedule }}
           NODE_PATH: ${{ runner.temp }}/wp/node_modules
         run: node scripts/avis-mati.js
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: .estat
+          key: avis-mati-${{ github.run_id }}
       # GitHub atura els horaris dels repositoris sense moviment en 60 dies: així es mantenen actius
       - name: Mantenir l'horari actiu
         if: always()

@@ -33,6 +33,9 @@ Calendari **només de lectura** de totes les gravacions apuntades a la fulla de 
   dins `canalte/{clau}`, on la clau surt de l'enllaç de la fulla. Regles: `firestore.rules`
   (s'enganxen **senceres** a Firebase → Firestore → Regles; inclouen també les de LaProductora).
 - Avís del matí: `.github/workflows/avisos.yml` (GitHub Actions) llegeix la fulla i envia els avisos.
+  **El «rellotge» és l'script de la fulla** (GitHub no és puntual amb els seus horaris): a les 8 i 1 hora abans de
+  cada gravació llança els workflows (cal un token de GitHub amb *Actions: Read and write*, posat amb el menú
+  *CanalTE → Configurar els avisos al mòbil*). Els horaris de GitHub queden de reserva; cada avís s'envia una sola vegada.
   Necessita els secrets `FULLA` (enllaç de la fulla) i `VAPID_PRIVADA`.
   A l'ordinador, l'app mostra l'avís de Windows a les 8 si està oberta (es pot obrir sola en encendre).
 

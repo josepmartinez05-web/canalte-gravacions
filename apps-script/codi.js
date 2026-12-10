@@ -5,6 +5,8 @@
      columna K  «CAM CANVIADA» la CAM que s'ha posat a l'app, si algú l'ha canviat
      columna L  (amagada) el color de la cel·la REPOR, perquè l'app el mostri igual
    S'actualitza sol cada 10 minuts. També: menú «CanalTE → Actualitzar ara».
+   A més, fa de «rellotge» dels avisos al mòbil: a les 8 i 1 hora abans de cada gravació
+   demana a GitHub que els enviï (cal posar-hi una vegada el token: menú «CanalTE → Configurar els avisos»).
    INSTAL·LAR: Extensions → Apps Script → enganxa aquest fitxer → Desa → tria la funció
    «activar» → Executa → accepta els permisos. Fet.
    ============================================================================ */
@@ -17,6 +19,8 @@ var CANALTE = {
   colCam: 11, // K
   colColor: 12, // L (amagada)
   minuts: 10,
+  repo: 'josepmartinez05-web/canalte-gravacions',
+  horaAvis: 8,
 };
 
 // Menú a la fulla
@@ -26,6 +30,8 @@ function onOpen() {
     .addItem('Actualitzar ara les columnes ANAT? i CAM', 'actualitzar')
     .addItem('Activar l’actualització automàtica', 'activar')
     .addItem('Aturar l’actualització automàtica', 'aturar')
+    .addSeparator()
+    .addItem('Configurar els avisos al mòbil (token de GitHub)', 'configurarAvisos')
     .addToUi();
 }
 
@@ -42,6 +48,62 @@ function aturar() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'actualitzar') ScriptApp.deleteTrigger(t);
   });
+}
+
+// ---------- Rellotge dels avisos al mòbil ----------
+// GitHub no és puntual amb els seus horaris; aquest script sí. Quan toca, li demana que enviï l'avís.
+function configurarAvisos() {
+  var ui = SpreadsheetApp.getUi();
+  var r = ui.prompt('Avisos al mòbil', 'Enganxa el token de GitHub (comença per github_pat_…).\nDeixa-ho buit i prem D’acord per treure’l.', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var token = r.getResponseText().trim();
+  var props = PropertiesService.getScriptProperties();
+  if (!token) {
+    props.deleteProperty('GITHUB_TOKEN');
+    return ui.alert('Token tret. L’script ja no llançarà els avisos.');
+  }
+  // comprovar que funciona
+  var c = UrlFetchApp.fetch('https://api.github.com/repos/' + CANALTE.repo + '/actions/workflows', {
+    headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' },
+    muteHttpExceptions: true,
+  });
+  if (c.getResponseCode() !== 200) return ui.alert('Aquest token no funciona (GitHub respon ' + c.getResponseCode() + '). Revisa que tingui permís «Actions: Read and write» al repositori canalte-gravacions.');
+  props.setProperty('GITHUB_TOKEN', token);
+  ui.alert('Fet! A partir d’ara l’avís de les 8 i el d’1 hora abans sortiran puntuals.');
+}
+
+function llancar_(workflow, inputs) {
+  var token = PropertiesService.getScriptProperties().getProperty('GITHUB_TOKEN');
+  if (!token) return false;
+  var r = UrlFetchApp.fetch('https://api.github.com/repos/' + CANALTE.repo + '/actions/workflows/' + workflow + '/dispatches', {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' },
+    payload: JSON.stringify({ ref: 'main', inputs: inputs || {} }),
+    muteHttpExceptions: true,
+  });
+  if (r.getResponseCode() !== 204) console.log('GitHub (' + workflow + '): ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 200));
+  return r.getResponseCode() === 204;
+}
+
+function rellotgeAvisos_(gravacions) {
+  var props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('GITHUB_TOKEN')) return;
+  var ara = new Date();
+  var dia = Utilities.formatDate(ara, 'Europe/Madrid', 'yyyy-MM-dd');
+  var hm = Utilities.formatDate(ara, 'Europe/Madrid', 'HH:mm').split(':');
+  var minuts = +hm[0] * 60 + +hm[1];
+  // Avís del matí: una vegada al dia, de 8:00 a 9:30
+  if (minuts >= CANALTE.horaAvis * 60 && minuts <= CANALTE.horaAvis * 60 + 90 && props.getProperty('MATI') !== dia) {
+    if (llancar_('avisos.yml', { mode: 'programat' })) props.setProperty('MATI', dia);
+  }
+  // Avís 1 hora abans: només si hi ha alguna gravació d'aquí a 0–72 minuts
+  var properes = gravacions.filter(function (g) {
+    if (g.data !== dia || g.nota || g.cancellat || !g.grava) return false;
+    var h = Dades.horaInici(g.hora);
+    return h != null && h - minuts > 0 && h - minuts <= 72;
+  });
+  if (properes.length) llancar_('avis-hora.yml');
 }
 
 function clauDeFulla_(id) {
@@ -128,5 +190,10 @@ function actualitzar() {
   for (var k = 0; k < n && !diferent; k++) if (ara[k][0] !== nou[k][0] || ara[k][1] !== nou[k][1] || ara[k][2] !== nou[k][2]) diferent = true;
   if (diferent) rang.setValues(nou);
   if (!full.isColumnHiddenByUser(CANALTE.colColor)) full.hideColumns(CANALTE.colColor);
+  try {
+    rellotgeAvisos_(gravacions);
+  } catch (e) {
+    console.log('Avisos: ' + e);
+  }
   console.log(gravacions.length + ' gravacions · ' + Object.keys(marques).length + ' marques · ' + Object.keys(canvis).length + ' CAM canviades · ' + (diferent ? 'actualitzat' : 'sense canvis'));
 }

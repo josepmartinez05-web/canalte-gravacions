@@ -4,14 +4,36 @@
 // Variables d'entorn (secrets del repositori):
 //   FULLA         enllaç (o ID) de la fulla de planificació
 //   VAPID_PRIVADA clau privada dels avisos
-//   MODE          'auto' (cada matí: envia a les 8, hora d'Espanya) o 'ara' (prova: envia de seguida)
+//   MODE          'programat' (el llança l'script de la fulla a les 8), 'auto' (horari de reserva de GitHub)
+//                 o 'ara' (prova: envia de seguida)
+//   ESTAT         fitxer on es recorda si avui ja s'ha enviat (perquè no arribi dues vegades)
 //   PROGRAMACIO   el cron que l'ha llançat (github.event.schedule)
+const fs = require('fs');
+const path = require('path');
 const { D, C, llegirFulla, llistarSubs, enviar, desfasMadrid } = require('./comu.js');
+const fitxerEstat = process.env.ESTAT || path.join(__dirname, '..', '.estat', 'enviats.json');
+function llegirEstat() {
+  try {
+    return JSON.parse(fs.readFileSync(fitxerEstat, 'utf8'));
+  } catch (_) {
+    return {};
+  }
+}
+function guardarEstat(e) {
+  fs.mkdirSync(path.dirname(fitxerEstat), { recursive: true });
+  fs.writeFileSync(fitxerEstat, JSON.stringify(e));
+}
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function main() {
   const mode = process.env.MODE || 'auto';
+  const estat = llegirEstat();
+  const avui = D.avuiMadrid();
+  if (mode !== 'ara') {
+    if (estat['mati-' + avui.data]) return console.log('L’avís d’avui ja s’ha enviat.');
+    if (avui.hora < C.horaAvis - 1 || avui.hora >= 13) return console.log('Fora d’hora (' + avui.hora + ' h), no s’envia.');
+  }
   if (mode === 'auto') {
     // Dos crons (5:40 i 6:40 UTC): només un toca segons sigui hivern o estiu
     const prog = process.env.PROGRAMACIO || '';
@@ -40,6 +62,11 @@ async function main() {
   console.log(`${dia}: ${delDia.length} gravacions`);
   const subs = await llistarSubs(clau);
   console.log(`${subs.length} mòbils amb avisos`);
+  if (mode !== 'ara') {
+    estat['mati-' + dia] = dia;
+    for (const k of Object.keys(estat)) if (estat[k] < D.sumaDies(dia, -2)) delete estat[k];
+    guardarEstat(estat);
+  }
   if (!delDia.length && mode !== 'ara') return console.log('Avui no hi ha gravacions: no s’envia res.');
 
   let enviats = 0;
