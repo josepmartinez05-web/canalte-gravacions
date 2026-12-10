@@ -26,6 +26,26 @@ function guardarEstat(e) {
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Hi ha una altra execució d'aquest avís que hagi acabat bé avui, a partir de les 7:55?
+async function jaEnviatAvui(avui) {
+  const { GH_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID } = process.env;
+  if (!GH_TOKEN || !GITHUB_REPOSITORY) return false;
+  try {
+    const r = await fetch(`https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/avisos.yml/runs?status=success&per_page=30`, {
+      headers: { Authorization: 'Bearer ' + GH_TOKEN, Accept: 'application/vnd.github+json' },
+    });
+    if (!r.ok) return false;
+    const { workflow_runs } = await r.json();
+    return workflow_runs.some((w) => {
+      if (String(w.id) === String(GITHUB_RUN_ID)) return false;
+      const m = D.avuiMadrid(new Date(w.run_started_at || w.created_at));
+      return m.data === avui.data && m.hora * 60 + m.minut >= C.horaAvis * 60 - 5;
+    });
+  } catch (_) {
+    return false;
+  }
+}
+
 async function main() {
   const mode = process.env.MODE || 'auto';
   const estat = llegirEstat();
@@ -34,6 +54,8 @@ async function main() {
     if (estat['mati-' + avui.data]) return console.log('L’avís d’avui ja s’ha enviat.');
     if (avui.hora < C.horaAvis - 1 || avui.hora >= 13) return console.log('Fora d’hora (' + avui.hora + ' h), no s’envia.');
   }
+  // També mirar a GitHub si avui ja s'ha enviat (encara que fos a mà)
+  if (mode !== 'ara' && (await jaEnviatAvui(avui))) return console.log('L’avís d’avui ja s’ha enviat (una altra execució).');
   if (mode === 'auto') {
     // Dos crons (5:40 i 6:40 UTC): només un toca segons sigui hivern o estiu
     const prog = process.env.PROGRAMACIO || '';

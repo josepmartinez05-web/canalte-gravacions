@@ -45,6 +45,7 @@ jobs:
           MODE: ${{ github.event_name == 'workflow_dispatch' && (inputs.mode || 'ara') || 'auto' }}
           PROGRAMACIO: ${{ github.event.schedule }}
           NODE_PATH: ${{ runner.temp }}/wp/node_modules
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/avis-mati.js
       - uses: actions/cache/save@v4
         if: always()
