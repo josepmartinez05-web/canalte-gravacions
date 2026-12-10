@@ -46,7 +46,7 @@ function activar() {
 }
 function aturar() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === 'actualitzar') ScriptApp.deleteTrigger(t);
+    if (['actualitzar', 'enEditar', 'revisioRapida'].indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t);
   });
 }
 
@@ -84,6 +84,37 @@ function llancar_(workflow, inputs) {
   });
   if (r.getResponseCode() !== 204) console.log('GitHub (' + workflow + '): ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 200));
   return r.getResponseCode() === 204;
+}
+
+// ---------- Avís immediat quan s'apunta alguna cosa a la fulla ----------
+// Quan algú escriu a la fulla, d'aquí a 2 minuts (el temps d'acabar d'omplir la fila) es mira si hi ha
+// alguna gravació que comenci aviat i s'avisa de seguida a qui la té.
+function assegurarAvisImmediat_() {
+  var hi = ScriptApp.getProjectTriggers().some(function (t) {
+    return t.getHandlerFunction() === 'enEditar';
+  });
+  if (!hi) ScriptApp.newTrigger('enEditar').forSpreadsheet(SpreadsheetApp.getActive()).onEdit().create();
+}
+function enEditar(e) {
+  try {
+    if (e && e.range && e.range.getSheet().getName() !== CANALTE.pestanya) return;
+  } catch (err) {}
+  var props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('GITHUB_TOKEN')) return;
+  var ara = Date.now();
+  if (+(props.getProperty('REVISIO') || 0) > ara) return; // ja n'hi ha una de programada
+  props.setProperty('REVISIO', String(ara + 2 * 60 * 1000));
+  ScriptApp.newTrigger('revisioRapida').timeBased().after(2 * 60 * 1000).create();
+}
+function revisioRapida() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'revisioRapida') ScriptApp.deleteTrigger(t);
+  });
+  PropertiesService.getScriptProperties().deleteProperty('REVISIO');
+  var ss = SpreadsheetApp.getActive();
+  var full = ss.getSheetByName(CANALTE.pestanya);
+  var files = full.getRange(1, 1, full.getLastRow(), 12).getDisplayValues();
+  rellotgeAvisos_(Dades.llegirFulla(files).gravacions);
 }
 
 function rellotgeAvisos_(gravacions) {
@@ -191,6 +222,7 @@ function actualitzar() {
   if (diferent) rang.setValues(nou);
   if (!full.isColumnHiddenByUser(CANALTE.colColor)) full.hideColumns(CANALTE.colColor);
   try {
+    assegurarAvisImmediat_();
     rellotgeAvisos_(gravacions);
   } catch (e) {
     console.log('Avisos: ' + e);
