@@ -171,9 +171,11 @@ const Admin = (() => {
         const g = gravacions().find((x) => x.id === ds.admTreuremarca) || { id: ds.admTreuremarca, data: '', nom: '' };
         if (!confirm('Treure aquesta marca «Hi hem anat»?')) return;
         await Nuvol.marcar(g, null, cfg.nom + ' (admin)');
+        sincronitzarFulla();
       } else if (ds.admTreurecam) {
         const g = gravacions().find((x) => x.id === ds.admTreurecam) || { id: ds.admTreurecam, data: '', nom: '' };
         await Nuvol.canviarMaterial(g, null, cfg.nom + ' (admin)');
+        sincronitzarFulla();
       } else if (t.id === 'admSortir') {
         if (!confirm('Tancar la sessió d’administrador en aquest ordinador?')) return;
         await Nuvol.sortir();

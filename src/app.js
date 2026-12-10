@@ -143,7 +143,7 @@ async function llegirFulla(manual, silenci) {
       const r = D.llegirFulla(D.llegirCSV(t));
       if (!r.gravacions.length) throw new Error('La fulla no té cap gravació. És la fulla correcta?');
       const hiHavia = !!dades;
-      dades = { fulla: cfg.fulla, gravacions: r.gravacions, dies: r.dies, actualitzat: Date.now(), empremta };
+      dades = { fulla: cfg.fulla, gravacions: r.gravacions, dies: r.dies, sincro: r.sincro || '', actualitzat: Date.now(), empremta };
       indexar();
       if (!guardarLS('ct-dades', dades)) {
         // massa gran per guardar-ho tot: guardar des de fa 2 mesos
@@ -336,6 +336,15 @@ function renderTaula() {
   $('#taula').innerHTML = h + '</tbody>';
 }
 
+// Demana a l'script de la fulla que hi escrigui ara mateix les marques i les CAM (si està publicat com a servei)
+let sincroT = null;
+function sincronitzarFulla() {
+  const url = dades && dades.sincro;
+  if (!url) return;
+  clearTimeout(sincroT);
+  sincroT = setTimeout(() => fetch(url + '?t=' + Date.now(), { mode: 'no-cors', cache: 'no-store' }).catch(() => {}), 1500);
+}
+
 // ---------- Marcar "Hi hem anat" ----------
 async function marcar(id, estat) {
   const g = gravacions().find((x) => x.id === id);
@@ -349,6 +358,7 @@ async function marcar(id, estat) {
   pintar();
   try {
     await Nuvol.marcar(g, nou, cfg.nom);
+    sincronitzarFulla();
   } catch (e) {
     if (abans) marques[id] = abans;
     else delete marques[id];
@@ -957,6 +967,7 @@ async function desarCam(valor) {
   pintar();
   try {
     await Nuvol.canviarMaterial(g, valor == null ? null : valor.trim(), cfg.nom);
+    sincronitzarFulla();
     toast(valor == null ? 'Material com a la fulla' : '🎒 CAM canviada');
   } catch (e) {
     if (abans) canvis[g.id] = abans;

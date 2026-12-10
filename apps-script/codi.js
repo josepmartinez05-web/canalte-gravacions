@@ -180,6 +180,28 @@ function quan_(ts) {
   return Utilities.formatDate(new Date(ts), 'Europe/Madrid', 'd/M HH:mm');
 }
 
+// ---------- Sincronització immediata ----------
+// Si l'script es publica com a «Aplicació web», l'app el crida cada vegada que algú marca o canvia una CAM
+// i les columnes J i K s'actualitzen en uns segons. (No rep cap dada: només torna a copiar de la base.)
+function doGet() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(25000)) return ContentService.createTextOutput('ocupat');
+  try {
+    actualitzar();
+  } finally {
+    lock.releaseLock();
+  }
+  return ContentService.createTextOutput('ok');
+}
+function urlServei_() {
+  try {
+    var u = ScriptApp.getService().getUrl() || '';
+    return /^https:\/\/script\.google\.com\/.*\/exec$/.test(u) ? u : '';
+  } catch (e) {
+    return '';
+  }
+}
+
 function actualitzar() {
   var ss = SpreadsheetApp.getActive();
   var full = ss.getSheetByName(CANALTE.pestanya) || ss.getSheets().filter(function (s) { return s.getSheetId() === 0; })[0];
@@ -195,6 +217,7 @@ function actualitzar() {
   var colors = full.getRange(1, 2, files.length, 1).getBackgrounds();
 
   var n = files.length;
+  var url = urlServei_();
   var nou = [];
   for (var i = 0; i < n; i++) nou.push(['', '', '']);
   // Títols (a la fila de QUI / REPOR / HORA…)
@@ -204,6 +227,8 @@ function actualitzar() {
       break;
     }
   }
+  // L1 (amagada): l'adreça del servei, perquè l'app la trobi en llegir la fulla
+  nou[0][2] = url;
   gravacions.forEach(function (g) {
     var m = marques[g.id];
     var c = canvis[g.id];

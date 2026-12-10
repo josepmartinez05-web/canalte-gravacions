@@ -134,7 +134,9 @@
       gravacions.push(g);
     }
     gravacions.sort((x, y) => (x.data < y.data ? -1 : x.data > y.data ? 1 : x.ordre - y.ordre));
-    return { gravacions, dies };
+    // Adreça del servei de l'script de la fulla (cel·la L1), per escriure al moment les marques a la fulla
+    const sincro = files[0] && /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(net(files[0][11])) ? net(files[0][11]) : '';
+    return { gravacions, dies, sincro };
   }
 
   // Té aquesta persona en aquesta gravació? alies: "Martinez, Josep M." (separats per comes)
