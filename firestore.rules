@@ -42,35 +42,111 @@ service cloud.firestore {
     }
 
     // ---- CanalTE Gravacions ----
-    // Tot va dins canalte/{clau}: la clau surt de l'enllaç de la fulla, així que només qui té
-    // l'enllaç de la fulla pot trobar les dades. No cal iniciar sessió.
+    // Tot va dins canalte/{clau}: la clau surt de l'enllaç de la fulla.
+    // - Administradors: entren amb correu i contrasenya (app de l'ordinador); llista a config/admins.
+    // - Mòbils: entren en silenci (anònim); un administrador els ha d'aprovar per poder marcar,
+    //   canviar la CAM i rebre avisos. Es poden bloquejar.
     function textCurt(v, max) {
       return v is string && v.size() <= max;
     }
+    function adminsCT(clau) {
+      return /databases/$(database)/documents/canalte/$(clau)/config/admins;
+    }
+    function dispCT(clau) {
+      return /databases/$(database)/documents/canalte/$(clau)/dispositius/$(request.auth.uid);
+    }
+    function adminCT(clau) {
+      return request.auth != null && request.auth.token.email != null
+        && exists(adminsCT(clau))
+        && request.auth.token.email.lower() in get(adminsCT(clau)).data.emails;
+    }
+    function aprovatCT(clau) {
+      return request.auth != null
+        && exists(dispCT(clau))
+        && get(dispCT(clau)).data.estat == 'aprovat';
+    }
+    function potCT(clau) {
+      return clau.size() == 32 && (aprovatCT(clau) || adminCT(clau));
+    }
+    function ara() {
+      return request.resource.data.quan == request.time;
+    }
+
+    match /canalte/{clau}/config/admins {
+      allow get: if request.auth != null && request.auth.token.email != null
+        && (resource == null || request.auth.token.email.lower() in resource.data.emails);
+      // la primera persona que entra queda com a administradora
+      allow create: if clau.size() == 32 && request.auth != null && request.auth.token.email != null
+        && request.resource.data.keys().hasOnly(['emails'])
+        && request.resource.data.emails == [request.auth.token.email.lower()];
+      allow update: if adminCT(clau) && request.resource.data.keys().hasOnly(['emails'])
+        && request.resource.data.emails is list && request.resource.data.emails.size() >= 1;
+    }
+    match /canalte/{clau}/config/avisos {
+      allow read: if clau.size() == 32;
+      allow write: if adminCT(clau) && request.resource.data.keys().hasOnly(['mati', 'hora'])
+        && request.resource.data.mati is bool && request.resource.data.hora is bool;
+    }
+    match /canalte/{clau}/dispositius/{uid} {
+      allow get: if request.auth != null && (request.auth.uid == uid || adminCT(clau));
+      allow list, delete: if adminCT(clau);
+      // un mòbil nou es registra ell mateix, sempre com a pendent
+      allow create: if clau.size() == 32 && request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['nom', 'alies', 'estat', 'plataforma', 'creat', 'vist'])
+        && request.resource.data.estat == 'pendent'
+        && textCurt(request.resource.data.nom, 60) && textCurt(request.resource.data.alies, 120)
+        && textCurt(request.resource.data.plataforma, 20);
+      // el mòbil pot canviar el seu nom però no el seu estat; l'administrador ho pot canviar tot
+      allow update: if adminCT(clau)
+        || (request.auth != null && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nom', 'alies', 'plataforma', 'vist'])
+          && textCurt(request.resource.data.nom, 60) && textCurt(request.resource.data.alies, 120)
+          && textCurt(request.resource.data.plataforma, 20));
+    }
     match /canalte/{clau}/marques/{id} {
-      allow read, delete: if clau.size() == 32;
-      allow create, update: if clau.size() == 32 && id.size() <= 60
+      allow read: if clau.size() == 32;
+      allow delete: if potCT(clau);
+      allow create, update: if potCT(clau) && id.size() <= 60
         && request.resource.data.keys().hasOnly(['estat', 'nom', 'quan', 'data', 'titol'])
         && request.resource.data.estat in ['anat', 'noanat']
-        && textCurt(request.resource.data.nom, 60)
-        && request.resource.data.quan == request.time
+        && textCurt(request.resource.data.nom, 60) && ara()
         && textCurt(request.resource.data.get('data', ''), 10)
         && textCurt(request.resource.data.get('titol', ''), 300);
     }
     match /canalte/{clau}/canvis/{id} {
-      allow read, delete: if clau.size() == 32;
-      allow create, update: if clau.size() == 32 && id.size() <= 60
+      allow read: if clau.size() == 32;
+      allow delete: if potCT(clau);
+      allow create, update: if potCT(clau) && id.size() <= 60
         && request.resource.data.keys().hasOnly(['material', 'original', 'nom', 'quan', 'data'])
         && textCurt(request.resource.data.material, 200)
         && textCurt(request.resource.data.original, 200)
-        && textCurt(request.resource.data.nom, 60)
-        && request.resource.data.quan == request.time
+        && textCurt(request.resource.data.nom, 60) && ara()
         && textCurt(request.resource.data.get('data', ''), 10);
     }
+    match /canalte/{clau}/historial/{id} {
+      allow read, delete: if adminCT(clau);
+      allow create: if potCT(clau)
+        && request.resource.data.keys().hasOnly(['tipus', 'gravacio', 'data', 'titol', 'valor', 'nom', 'uid', 'quan'])
+        && request.resource.data.tipus in ['marca', 'cam']
+        && request.resource.data.uid == request.auth.uid
+        && textCurt(request.resource.data.gravacio, 60) && textCurt(request.resource.data.data, 10)
+        && textCurt(request.resource.data.titol, 300) && textCurt(request.resource.data.valor, 200)
+        && textCurt(request.resource.data.nom, 60) && ara();
+    }
+    match /canalte/{clau}/avisos/{id} {
+      allow read: if adminCT(clau);
+      allow create: if adminCT(clau)
+        && request.resource.data.keys().hasOnly(['titol', 'cos', 'desti', 'enviats', 'per', 'quan'])
+        && textCurt(request.resource.data.titol, 120) && textCurt(request.resource.data.cos, 600)
+        && textCurt(request.resource.data.desti, 120) && request.resource.data.enviats is int
+        && textCurt(request.resource.data.per, 120) && ara();
+    }
     match /canalte/{clau}/subs/{id} {
+      // els avisos els envia GitHub (només llegeix i esborra els mòbils que ja no existeixen)
       allow read, delete: if clau.size() == 32;
-      allow create, update: if clau.size() == 32 && id.size() <= 80
-        && request.resource.data.keys().hasOnly(['endpoint', 'claus', 'nom', 'alies', 'filtre', 'quan'])
+      allow create, update: if potCT(clau) && id.size() <= 80
+        && request.resource.data.keys().hasOnly(['endpoint', 'claus', 'nom', 'alies', 'filtre', 'uid', 'quan'])
+        && request.resource.data.uid == request.auth.uid
         && textCurt(request.resource.data.endpoint, 1000)
         && request.resource.data.endpoint.matches('https://.*')
         && request.resource.data.claus is map
@@ -78,8 +154,7 @@ service cloud.firestore {
         && textCurt(request.resource.data.claus.auth, 100)
         && textCurt(request.resource.data.nom, 60)
         && textCurt(request.resource.data.alies, 120)
-        && request.resource.data.filtre in ['totes', 'meves']
-        && request.resource.data.quan == request.time;
+        && request.resource.data.filtre in ['totes', 'meves'] && ara();
     }
   }
 }

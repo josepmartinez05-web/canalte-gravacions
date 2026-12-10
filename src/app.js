@@ -13,7 +13,7 @@ if (hasApi && window.api.emulador) window.CANALTE_EMULADOR = window.api.emulador
 // Només per a proves en local: ?emu=127.0.0.1:8080 fa servir l'emulador de Firestore
 if (!hasApi && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
   const emu = new URLSearchParams(location.search).get('emu');
-  if (emu) window.CANALTE_EMULADOR = { host: emu.split(':')[0], port: +emu.split(':')[1] };
+  if (emu) window.CANALTE_EMULADOR = { host: emu.split(':')[0], port: +emu.split(':')[1], auth: +emu.split(':')[2] || 0 };
 }
 
 // ---------- Estat ----------
@@ -341,6 +341,7 @@ async function marcar(id, estat) {
   const g = gravacions().find((x) => x.id === id);
   if (!g) return;
   if (!Nuvol.actiu()) return toast('⚠️ No hi ha connexió amb la base compartida');
+  if (acces !== 'ok') return toast('⏳ Aquest mòbil encara no està aprovat');
   const abans = marques[id];
   const nou = abans && abans.estat === estat ? null : estat; // tornar a prémer = desmarcar
   if (nou) marques[id] = { estat: nou, nom: cfg.nom, quan: new Date() };
@@ -385,6 +386,7 @@ function pintar() {
   else if (vista === 'mes') renderMes();
   else if (vista === 'taula') renderTaula();
   else if (vista === 'config') renderConfig();
+  else if (vista === 'admin' && typeof Admin !== 'undefined') Admin.render();
 }
 $('#menu').addEventListener('click', (e) => {
   const b = e.target.closest('[data-vista]');
@@ -453,18 +455,19 @@ function renderConfig() {
     : '<p class="error">Encara no has posat l’enllaç de la fulla.</p>';
   $('#cfgSenseAlies').textContent = cfg.alies ? '' : '⚠️ Posa com surts a la fulla (a «Tu») per rebre l’avís 1 hora abans.';
   pintarAvisos();
-  pintarEnviar();
   pintarVersio();
 }
 $('#cfgNom').addEventListener('change', (e) => {
   cfg.nom = e.target.value.trim();
   desarCfg();
+  if (!hasApi && Nuvol.uid()) Nuvol.registrarDispositiu(cfg.nom, cfg.alies).catch(() => {});
   actualitzarSub();
   toast('Desat');
 });
 $('#cfgAlies').addEventListener('change', (e) => {
   cfg.alies = e.target.value.trim();
   desarCfg();
+  if (!hasApi && Nuvol.uid()) Nuvol.registrarDispositiu(cfg.nom, cfg.alies).catch(() => {});
   actualitzarSub();
   toast('Desat');
 });
@@ -586,6 +589,7 @@ async function activarPush() {
   }
   if (!pushPossible()) return alert('Aquest navegador no permet avisos. Fes servir Chrome (Android) o Safari (iPhone, amb l’app installada).');
   if (!Nuvol.actiu()) return toast('⚠️ No hi ha connexió amb la base compartida');
+  if (acces !== 'ok') return toast('⏳ Aquest mòbil encara no està aprovat');
   const perm = await Notification.requestPermission();
   if (perm !== 'granted') return alert('Has de permetre les notificacions per rebre l’avís del matí. Ho pots canviar a la configuració del mòbil (Notificacions → Gravacions).');
   try {
@@ -614,8 +618,16 @@ async function desactivarPush() {
   toast('Avisos desactivats');
   pintarAvisos();
 }
+async function treurePushLocal() {
+  guardarLS('ct-push', false);
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) await sub.unsubscribe();
+  } catch (_) {}
+}
 async function actualitzarSub() {
-  if (!pushActiu() || !Nuvol.actiu()) return;
+  if (!pushActiu() || !Nuvol.actiu() || acces !== 'ok' || hasApi) return;
   try {
     const reg = await navigator.serviceWorker.ready;
     const sub = await reg.pushManager.getSubscription();
@@ -709,10 +721,142 @@ $('#bvEntrar').addEventListener('click', async () => {
   if (!cfg.alies) cfg.alies = nom.split(/\s+/)[0];
   desarCfg();
   $('#benvinguda').classList.add('hidden');
+  pintarAcces();
+  if (Nuvol.actiu() && Nuvol.usuari()) sessioCanviada(Nuvol.usuari());
   connectar();
 });
 $('#bvNom').addEventListener('keydown', (e) => e.key === 'Enter' && $('#bvEntrar').click());
 $('#bvFulla').addEventListener('keydown', (e) => e.key === 'Enter' && $('#bvNom').focus());
+
+// ---------- Accés ----------
+// Ordinador: només administradors (correu i contrasenya). Mòbil: entra sol i un administrador l'ha d'aprovar.
+let acces = 'carregant'; // carregant | ok | pendent | bloquejat | login
+let esAdmin = false;
+let dadesEscoltant = false;
+function escoltarDades() {
+  if (dadesEscoltant) return;
+  dadesEscoltant = true;
+  Nuvol.escoltarMarques((m, e) => {
+    if (e) marquesError = /permission/i.test(e.code || e.message) ? 'La base compartida no deixa llegir les marques (falten les regles de Firebase).' : 'No es poden carregar les marques: ' + (e.code || e.message);
+    else {
+      marquesError = '';
+      marques = m;
+    }
+    pintar();
+  });
+  Nuvol.escoltarCanvis((m, e) => {
+    canvisError = e ? (/permission/i.test(e.code || e.message) ? 'Falten les regles noves a Firebase.' : '') : '';
+    if (!e) canvis = m;
+    pintar();
+  });
+}
+function pintarAcces() {
+  document.body.dataset.acces = acces;
+  $('#espera').classList.toggle('hidden', !['pendent', 'bloquejat', 'carregant'].includes(acces) || hasApi || !cfg.fulla || !cfg.nom);
+  if (!hasApi) {
+    $('#esperaTitol').textContent = acces === 'bloquejat' ? '⛔ Accés retirat' : acces === 'carregant' ? '⏳ Connectant…' : '⏳ Pendent d’aprovació';
+    $('#esperaText').innerHTML =
+      acces === 'bloquejat'
+        ? 'Un administrador ha retirat l’accés d’aquest mòbil a CanalTE Gravacions.'
+        : acces === 'carregant'
+        ? 'Un moment…'
+        : `Hola, <b>${esc(cfg.nom)}</b>! Un administrador ha d’aprovar aquest mòbil abans que puguis veure el calendari. Quan t’aprovi, s’obrirà sol.`;
+  }
+  $('#menuAdmin').classList.toggle('hidden', !esAdmin);
+  if (typeof Admin !== 'undefined') Admin.pintar();
+}
+async function sessioCanviada(u) {
+  if (hasApi) {
+    // Ordinador: cal un compte d'administrador
+    if (!u || u.isAnonymous) {
+      esAdmin = false;
+      acces = 'login';
+      pintarAcces();
+      return mostrarLogin();
+    }
+    let r;
+    try {
+      r = await Nuvol.comprovarAdmin();
+    } catch (e) {
+      return mostrarLogin('No es pot comprovar el compte: ' + (e.code || e.message));
+    }
+    if (!r.admin) {
+      await Nuvol.sortir();
+      return mostrarLogin('Aquest compte no és administrador de CanalTE Gravacions.');
+    }
+    esAdmin = true;
+    acces = 'ok';
+    $('#login').classList.add('hidden');
+    if (r.primer) toast('🛡️ Ets el primer administrador de CanalTE Gravacions');
+    escoltarDades();
+    pintarAcces();
+    if (typeof Admin !== 'undefined') Admin.iniciar();
+    pintar();
+    return;
+  }
+  // Mòbil: entra sol (sense contrasenya) i espera que l'aprovin
+  if (!u) {
+    try {
+      await Nuvol.entrarAnonim();
+    } catch (e) {
+      acces = 'pendent';
+      marquesError = /admin-restricted|operation-not-allowed/.test(e.code || '') ? 'Falta activar l’accés anònim a Firebase (Authentication → Anònim).' : 'No es pot connectar: ' + (e.code || e.message);
+      pintarAcces();
+      pintar();
+    }
+    return;
+  }
+  if (!cfg.nom) return;
+  try {
+    await Nuvol.registrarDispositiu(cfg.nom, cfg.alies);
+  } catch (_) {}
+  Nuvol.escoltarDispositiu((d, e) => {
+    const abans = acces;
+    acces = d && d.estat === 'aprovat' ? 'ok' : d && d.estat === 'bloquejat' ? 'bloquejat' : 'pendent';
+    if (acces === 'ok') {
+      escoltarDades();
+      if (abans !== 'ok') actualitzarSub();
+    }
+    if (acces === 'bloquejat' && abans !== 'bloquejat') treurePushLocal();
+    pintarAcces();
+    pintar();
+  });
+}
+
+// Inici de sessió dels administradors (ordinador)
+function mostrarLogin(error) {
+  $('#benvinguda').classList.add('hidden');
+  $('#login').classList.remove('hidden');
+  $('#lgError').textContent = error || '';
+  setTimeout(() => $('#lgCorreu').focus(), 50);
+}
+$('#lgEntrar').addEventListener('click', async () => {
+  const correu = $('#lgCorreu').value.trim();
+  const pass = $('#lgPass').value;
+  if (!correu || !pass) return ($('#lgError').textContent = 'Escriu el correu i la contrasenya.');
+  $('#lgEntrar').disabled = true;
+  $('#lgError').textContent = '';
+  try {
+    await Nuvol.entrar(correu, pass);
+  } catch (e) {
+    $('#lgError').textContent = /invalid-credential|wrong-password|user-not-found|invalid-email/.test(e.code || '') ? 'Correu o contrasenya incorrectes.' : /too-many/.test(e.code || '') ? 'Massa intents. Espera uns minuts.' : 'No s’ha pogut entrar: ' + (e.code || e.message);
+  } finally {
+    $('#lgEntrar').disabled = false;
+  }
+});
+$('#lgPass').addEventListener('keydown', (e) => e.key === 'Enter' && $('#lgEntrar').click());
+$('#lgCorreu').addEventListener('keydown', (e) => e.key === 'Enter' && $('#lgPass').focus());
+$('#lgOblit').addEventListener('click', async (e) => {
+  e.preventDefault();
+  const correu = $('#lgCorreu').value.trim();
+  if (!correu) return ($('#lgError').textContent = 'Escriu primer el teu correu.');
+  try {
+    await Nuvol.recuperar(correu);
+    $('#lgError').textContent = '📧 T’hem enviat un correu per canviar la contrasenya.';
+  } catch (err) {
+    $('#lgError').textContent = 'No s’ha pogut enviar: ' + (err.code || err.message);
+  }
+});
 
 let connectada = '';
 async function connectar() {
@@ -722,30 +866,13 @@ async function connectar() {
     connectada = cfg.fulla;
     try {
       const clau = await D.clauFulla(cfg.fulla);
-      if (Nuvol.iniciar(clau))
-        Nuvol.escoltarMarques((m, e) => {
-          if (e) {
-            marquesError = /permission/i.test(e.code || e.message)
-              ? 'La base compartida no deixa llegir les marques (falten les regles de Firebase).'
-              : 'No es poden carregar les marques: ' + (e.code || e.message);
-          } else {
-            marquesError = '';
-            marques = m;
-          }
-          pintar();
-        });
-      Nuvol.escoltarCanvis((m, e) => {
-        canvisError = e ? (/permission/i.test(e.code || e.message) ? 'Per canviar la CAM falta posar les regles noves a Firebase.' : '') : '';
-        if (!e) canvis = m;
-        pintar();
-      });
+      if (Nuvol.iniciar(clau)) Nuvol.onSessio(sessioCanviada);
     } catch (e) {
       marquesError = 'No es pot connectar amb la base compartida.';
     }
   }
   await llegirFulla();
   revisarAvisEscriptori();
-  actualitzarSub();
 }
 
 // Enllaç d'invitació (#fulla=...) o obrir un dia des d'un avís (#dia=...)
@@ -792,6 +919,7 @@ setInterval(() => {
 // ---------- Inici ----------
 llegirHash();
 if (!cfg.fulla || !cfg.nom) demanarBenvinguda();
+pintarAcces();
 pintar();
 connectar();
 
@@ -820,6 +948,7 @@ async function desarCam(valor) {
   const g = gravacions().find((x) => x.id === camId);
   if (!g) return tancarCam();
   if (!Nuvol.actiu()) return ($('#camError').textContent = 'No hi ha connexió amb la base compartida.');
+  if (acces !== 'ok') return ($('#camError').textContent = 'Aquest mòbil encara no està aprovat.');
   if (valor != null && valor.trim() === (g.material || '').trim()) valor = null; // el mateix que la fulla = treure el canvi
   const abans = canvis[g.id];
   if (valor == null) delete canvis[g.id];
@@ -868,7 +997,7 @@ async function pintarEnviar() {
       <button class="btn" id="envRecarregar" title="Tornar a carregar la llista de persones">⟳ Llista</button>
     </div>
     <div class="env-res" id="envRes"></div>
-    <p class="suau" style="margin-top:14px">Només surten les persones que han activat els avisos al mòbil, amb el nom que tenen posat a l’app. <a href="#" id="envTreure">Treure la clau d’aquest ordinador</a></p>`;
+    <p class="suau" style="margin-top:14px">Només surten les persones amb el mòbil aprovat i els avisos activats, amb el nom que tenen posat a l’app. <a href="#" id="envTreure">Treure la clau d’aquest ordinador</a></p>`;
   $('#envTitol').value = '📣 Missatge de ' + (cfg.nom || 'CanalTE');
   carregarPersones();
 }
@@ -877,7 +1006,8 @@ async function carregarPersones() {
   const sel = $('#envPersona');
   if (!sel) return;
   try {
-    envSubs = await Nuvol.llistarSubs();
+    const aprovats = new Set(Admin.dispositius().filter((d) => d.estat === 'aprovat').map((d) => d.uid));
+    envSubs = (await Nuvol.llistarSubs()).filter((s) => s.uid && aprovats.has(s.uid));
   } catch (e) {
     sel.innerHTML = '<option value="">No es pot carregar la llista</option>';
     return;
@@ -915,6 +1045,7 @@ async function enviarAvisPersonal() {
       ? `<span class="ok">✅ Enviat a ${esc(nom)}${desti.length > 1 ? ` (${ok} de ${desti.length} mòbils)` : ''}.</span>`
       : `<span class="error">⚠️ No s’ha pogut enviar: aquest mòbil ja no té els avisos actius. Que torni a obrir l’app i els activi.</span>`;
     if (ok) $('#envMissatge').value = '';
+    Nuvol.apuntarAvis({ titol, cos, desti: nom, enviats: ok });
     if (r.some((x) => x.codi === 404 || x.codi === 410)) carregarPersones();
   } catch (e) {
     res.innerHTML = `<span class="error">⚠️ ${esc(String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))}</span>`;

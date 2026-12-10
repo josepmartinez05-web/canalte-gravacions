@@ -2,7 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 // Només per a proves: CT_EMULADOR=host:port fa servir l'emulador de Firestore
 const argEmu = (process.argv || []).find((a) => a.startsWith('--ct-emulador='));
-const emulador = argEmu ? (([host, port]) => ({ host, port: +port }))(argEmu.split('=')[1].split(':')) : null;
+const emulador = argEmu ? (([host, port, auth]) => ({ host, port: +port, auth: +auth || 0 }))(argEmu.split('=')[1].split(':')) : null;
 
 contextBridge.exposeInMainWorld('api', {
   emulador,

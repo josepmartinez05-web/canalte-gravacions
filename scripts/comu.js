@@ -38,11 +38,26 @@ async function llistarSubs(clau) {
         nom: s('nom'),
         alies: s('alies'),
         filtre: s('filtre') || 'totes',
+        uid: s('uid'),
       });
     }
     pagina = j.nextPageToken || '';
   } while (pagina);
-  return subs;
+  // Només els mòbils aprovats (els que s'han apuntat amb la versió amb aprovació porten uid)
+  return subs.filter((x) => x.uid);
+}
+
+// Avisos automàtics activats o aturats des de l'administració: { mati, hora }
+async function configAvisos(clau) {
+  try {
+    const r = await fetch(`${FS}/canalte/${clau}/config/avisos?key=${C.firebase.apiKey}`);
+    if (!r.ok) return { mati: true, hora: true };
+    const f = (await r.json()).fields || {};
+    const b = (k) => (f[k] && typeof f[k].booleanValue === 'boolean' ? f[k].booleanValue : true);
+    return { mati: b('mati'), hora: b('hora') };
+  } catch (_) {
+    return { mati: true, hora: true };
+  }
 }
 
 // Material (CAM) canviat des de l'app: { idGravacio: 'material' }
@@ -81,4 +96,4 @@ function desfasMadrid(ara = new Date()) {
   return +(t.match(/[+-]\d+/) || [0])[0];
 }
 
-module.exports = { D, C, llegirFulla, llistarSubs, llistarCanvis, enviar, desfasMadrid };
+module.exports = { D, C, llegirFulla, llistarSubs, llistarCanvis, configAvisos, enviar, desfasMadrid };

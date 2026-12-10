@@ -5,7 +5,7 @@
 const VERSIO = '__VERSION__';
 const CACHE = 'canalte-' + VERSIO;
 const FITXERS = [
-  './', 'index.html', 'styles.css', 'config.js', 'dades.js', 'nuvol.js', 'app.js', 'web.js', 'vendor/firebase.js',
+  './', 'index.html', 'styles.css', 'config.js', 'dades.js', 'nuvol.js', 'app.js', 'admin.js', 'web.js', 'vendor/firebase.js',
   'manifest.webmanifest', 'version.json', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/favicon.png',
   'fonts/montserrat-latin-700-normal.woff2', 'fonts/montserrat-latin-800-normal.woff2',
 ];

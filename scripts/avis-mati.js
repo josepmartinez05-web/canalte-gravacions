@@ -10,7 +10,7 @@
 //   PROGRAMACIO   el cron que l'ha llançat (github.event.schedule)
 const fs = require('fs');
 const path = require('path');
-const { D, C, llegirFulla, llistarSubs, enviar, desfasMadrid } = require('./comu.js');
+const { D, C, llegirFulla, llistarSubs, enviar, desfasMadrid, configAvisos } = require('./comu.js');
 const fitxerEstat = process.env.ESTAT || path.join(__dirname, '..', '.estat', 'enviats.json');
 function llegirEstat() {
   try {
@@ -80,6 +80,7 @@ async function main() {
 
   const dia = D.avuiMadrid().data;
   const { clau, gravacions } = await llegirFulla();
+  if (mode !== 'ara' && !(await configAvisos(clau)).mati) return console.log('L’avís del matí està aturat des de l’administració.');
   const delDia = gravacions.filter((g) => g.data === dia && !g.nota && !g.cancellat);
   console.log(`${dia}: ${delDia.length} gravacions`);
   const subs = await llistarSubs(clau);

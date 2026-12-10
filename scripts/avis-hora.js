@@ -6,7 +6,7 @@
 // perquè no arribi dues vegades; GitHub el conserva entre execucions amb la memòria cau).
 const fs = require('fs');
 const path = require('path');
-const { D, llegirFulla, llistarSubs, llistarCanvis, enviar } = require('./comu.js');
+const { D, llegirFulla, llistarSubs, llistarCanvis, enviar, configAvisos } = require('./comu.js');
 
 const ara0 = process.env.ARA; // només per a proves: "AAAA-MM-DD HH:MM"
 
@@ -31,6 +31,7 @@ async function main() {
   const dia = ara.data;
   const minuts = ara.hora * 60 + ara.minut;
   const { clau, gravacions } = await llegirFulla();
+  if (!(await configAvisos(clau)).hora) return console.log('L’avís d’1 hora abans està aturat des de l’administració.');
   // Gravacions d'avui que comencen d'aquí a entre 0 i 72 minuts
   const properes = gravacions.filter((g) => {
     if (g.data !== dia || g.nota || g.cancellat || !g.grava) return false;

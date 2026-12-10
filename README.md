@@ -17,6 +17,16 @@ Calendari **només de lectura** de totes les gravacions apuntades a la fulla de 
   (*Configuració → Enviar un avís al mòbil*). Cal posar-hi una vegada la clau `VAPID_PRIVADA`; queda xifrada només en aquell ordinador.
 - Vistes: *Agenda* (per dies, amb cercador i «Sense marcar»), *Mes* i *Taula*.
 
+## Administració i accés
+- **App de l'ordinador: només administradors** (correu i contrasenya de Firebase, el mateix sistema que LaProductora).
+  El primer compte que hi entra queda com a administrador; des d'*Administració* se n'afegeixen més.
+- **Mòbils:** entren sols (accés anònim de Firebase, sense contrasenya) però queden *pendents* fins que un
+  administrador els aprova. Es poden bloquejar: no veuen el calendari a l'app, no poden marcar ni canviar la CAM
+  i no reben avisos. (La fulla de Google es pot obrir igualment amb l'enllaç: per tallar-ho cal treure el permís a la fulla.)
+- *Administració* (ordinador): mòbils (aprovar/bloquejar), historial de marques i CAM (i corregir-les),
+  avisos automàtics (activar/aturar), enviar avisos, avisos enviats i administradors.
+- Cal tenir activats a Firebase → Authentication els mètodes **Correu/contrasenya** i **Anònim**.
+
 ## Instal·lar
 - **Windows:** descarrega `CanalTE-Gravacions-Instalar-X.Y.Z.exe` de
   https://github.com/josepmartinez05-web/canalte-gravacions/releases/latest

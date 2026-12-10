@@ -281,3 +281,18 @@ small.canviat { display: block; color: #a86d00; font-size: 12px; margin-top: 2px
 textarea { font: inherit; color: var(--text); background: var(--carta); border: 1px solid var(--linia); border-radius: 10px; padding: 8px 12px; width: 100%; margin-top: 6px; resize: vertical; min-height: 90px; font-weight: normal; display: block; }
 textarea:focus { outline: 2px solid var(--blau); border-color: transparent; }
 .env-res { margin-top: 10px; font-size: 14px; }
+
+/* Administració */
+.espera { position: fixed; inset: 0; z-index: 45; background: var(--fons); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.espera .modal { text-align: center; box-shadow: var(--ombra); }
+.espera .modal-logo { margin: 0 auto 12px; }
+.panells.adm .ample { grid-column: 1 / -1; }
+.adm-taula td small { display: block; color: var(--suau); }
+.adm-taula td.adm-acc { white-space: nowrap; text-align: right; }
+.adm-taula tr.adm-pendent td { background: var(--groc-suau); }
+.adm-taula tr.adm-bloquejat td { opacity: .6; }
+.btn.petit { min-height: 30px; padding: 4px 10px; font-size: 13px; }
+.adm-llista { list-style: none; padding: 0; margin: 0; }
+.adm-llista li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--linia); }
+#admHistorial input[type='search'] { width: 100%; margin-bottom: 10px; }
+body[data-acces='pendent'] main, body[data-acces='bloquejat'] main { visibility: hidden; }

@@ -23,6 +23,7 @@
       <button data-vista="mes"><span class="ico">🗓️</span><span>Mes</span></button>
       <button data-vista="taula"><span class="ico">📊</span><span>Taula</span></button>
       <button data-vista="config"><span class="ico">⚙️</span><span>Configuració</span></button>
+      <button data-vista="admin" id="menuAdmin" class="hidden"><span class="ico">🛡️</span><span class="txt">Administració</span></button>
     </nav>
     <button class="btn-ico" id="btnRefrescar" title="Tornar a llegir la fulla">⟳</button>
   </header>
@@ -78,6 +79,19 @@
       <div class="taula-wrap"><table class="taula" id="taula"></table></div>
     </section>
 
+    <!-- ADMINISTRACIÓ (només a l'ordinador, administradors) -->
+    <section class="vista" id="v-admin">
+      <div class="eines"><h2>🛡️ Administració</h2><span class="suau" id="admCompte"></span><button class="btn" id="admSortir" style="margin-left:auto">Tancar la sessió</button></div>
+      <div class="panells adm">
+        <div class="panell ample"><h2>📱 Mòbils</h2><div id="admMobils"></div></div>
+        <div class="panell ample"><h2>📝 Marques i canvis de CAM</h2><div id="admHistorial"></div></div>
+        <div class="panell"><h2>🔔 Avisos automàtics</h2><div id="admAvisos"></div></div>
+        <div class="panell" id="panellEnviar"><h2>📣 Enviar un avís al mòbil</h2><div id="envContingut"></div></div>
+        <div class="panell"><h2>📨 Avisos enviats</h2><div id="admEnviats"></div></div>
+        <div class="panell"><h2>🛡️ Administradors</h2><div id="admAdmins"></div></div>
+      </div>
+    </section>
+
     <!-- CONFIGURACIÓ -->
     <section class="vista" id="v-config">
       <div class="panells">
@@ -109,11 +123,6 @@
           <div class="copiar"><input id="cfgInvitacio" readonly /><button class="btn primari" id="cfgCopiar">Copiar</button></div>
         </div>
 
-        <div class="panell hidden" id="panellEnviar">
-          <h2>📣 Enviar un avís al mòbil</h2>
-          <div id="envContingut"></div>
-        </div>
-
         <div class="panell" id="panellInstal">
           <h2>📱 Instal·lar-la al mòbil</h2>
           <p><b>Android (Chrome):</b> obre l’enllaç de l’app → menú <b>⋮</b> → <b>Instal·la l’aplicació</b> (o «Afegeix a la pantalla d’inici»).</p>
@@ -129,6 +138,31 @@
       </div>
     </section>
   </main>
+
+  <!-- ADMINISTRACIÓ (només ordinador) -->
+  <!-- Entrada dels administradors (ordinador) -->
+  <div class="modal-fons hidden" id="login">
+    <div class="modal">
+      <img src="icons/icon-192.png" alt="" class="modal-logo" />
+      <h2>Administració</h2>
+      <p class="suau">L’app de l’ordinador és només per als administradors de CanalTE Gravacions.</p>
+      <label>Correu<input id="lgCorreu" type="email" autocomplete="username" /></label>
+      <label>Contrasenya<input id="lgPass" type="password" autocomplete="current-password" /></label>
+      <p class="error" id="lgError"></p>
+      <button class="btn primari gran" id="lgEntrar">Entrar</button>
+      <p style="text-align:center;margin-top:12px"><a href="#" id="lgOblit">He oblidat la contrasenya</a></p>
+      <p class="suau" style="font-size:13px">El primer compte que entra queda com a administrador. Si ja tens compte de LaProductora, és el mateix correu i contrasenya.</p>
+    </div>
+  </div>
+
+  <!-- Mòbil pendent d'aprovació o bloquejat -->
+  <div class="espera hidden" id="espera">
+    <div class="modal">
+      <img src="icons/icon-192.png" alt="" class="modal-logo" />
+      <h2 id="esperaTitol">⏳ Pendent d’aprovació</h2>
+      <p id="esperaText"></p>
+    </div>
+  </div>
 
   <!-- Benvinguda -->
   <div class="modal-fons hidden" id="benvinguda">
@@ -169,6 +203,7 @@
   <script src="vendor/firebase.js"></script>
   <script src="nuvol.js"></script>
   <script src="app.js"></script>
+  <script src="admin.js"></script>
   <script src="web.js"></script>
 </body>
 </html>
