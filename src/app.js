@@ -337,8 +337,11 @@ function anarDia(dia) {
 }
 
 // ---------- Mes ----------
+let mesSel = null; // dia triat a la vista Mes (mòbil)
+const esMobil = () => window.innerWidth <= 760;
 function renderMes() {
   const [y, m] = mes.split('-').map(Number);
+  if (!mesSel || mesSel.slice(0, 7) !== mes) mesSel = avui().slice(0, 7) === mes ? avui() : mes + '-01';
   $('#mesTitol').textContent = `${D.NOMS_MES[m - 1]} ${y}`;
   const primer = new Date(y, m - 1, 1);
   const inici = new Date(y, m - 1, 1 - ((primer.getDay() + 6) % 7));
@@ -350,18 +353,32 @@ function renderMes() {
     const llista = (perDia[dia] || []).filter(esGravacio);
     const color = (g) => (marques[g.id] ? 'p-' + marques[g.id].estat : g.data < avui() && !g.cancellat ? 'p-pendent' : 'p-futur');
     const punt = (g) => `<i class="${color(g)}" style="${color(g) === 'p-futur' ? 'background:var(--blau)' : ''}"></i>`;
-    h += `<button class="c-dia ${d.getMonth() !== m - 1 ? 'fora' : ''} ${dia === avui() ? 'avui' : ''}" data-dia="${dia}">
-      <span class="c-num">${d.getDate()}${llista.length ? `<span class="c-n">${llista.length}</span>` : ''}</span>
+    h += `<button class="c-dia ${d.getMonth() !== m - 1 ? 'fora' : ''} ${dia === avui() ? 'avui' : ''} ${dia === mesSel ? 'sel' : ''} ${llista.length ? 'amb' : ''}" data-dia="${dia}">
+      <span class="c-num"><b>${d.getDate()}</b>${llista.length ? `<span class="c-n">${llista.length}</span>` : ''}</span>
       ${notaDia(dia) ? `<span class="c-nota" title="${esc(notaDia(dia))}">${esc(notaDia(dia))}</span>` : ''}
       ${llista
         .slice(0, 4)
         .map((g) => `<span class="c-item"${D.colorTipus(g) ? ` style="box-shadow:inset 3px 0 0 ${D.colorTipus(g)};padding-left:5px"` : ''} title="${esc([g.hora, g.nom, g.lloc, g.grava].filter(Boolean).join(' · '))}">${punt(g)}${esc(g.hora ? g.hora + ' ' : '')}${esc(g.nom || g.lloc)}</span>`)
         .join('')}
       ${llista.length > 4 ? `<span class="c-mes">+${llista.length - 4} més</span>` : ''}
-      <span class="c-punts">${llista.slice(0, 12).map(punt).join('')}</span>
+      <span class="c-punts">${llista.slice(0, 6).map(punt).join('')}</span>
     </button>`;
   }
   $('#mesGraella').innerHTML = h;
+  // Resum del mes
+  const delMes = gravacions().filter((g) => g.data.startsWith(mes) && esGravacio(g) && !g.cancellat);
+  const anat = delMes.filter((g) => marques[g.id] && marques[g.id].estat === 'anat').length;
+  const noanat = delMes.filter((g) => marques[g.id] && marques[g.id].estat === 'noanat').length;
+  const pendents = delMes.filter((g) => !marques[g.id] && g.data < avui()).length;
+  const xifra = (n, et, cls) => `<div class="mr ${cls}"><b>${n}</b><span>${et}</span></div>`;
+  $('#mesResum').innerHTML =
+    xifra(delMes.length, delMes.length === 1 ? 'gravació' : 'gravacions', 'total') +
+    xifra(anat, 'hi hem anat', 'anat') +
+    xifra(noanat, 'no hi hem anat', 'noanat') +
+    xifra(pendents, 'sense marcar', 'pendent');
+  // Dia triat (mòbil): la llista a sota del calendari
+  const ll = perDia[mesSel] || [];
+  $('#mesDia').innerHTML = blocDia(mesSel, ll, true) + `<div class="mes-obrir"><button class="btn" data-obrir-dia="${mesSel}">Obrir a l’agenda ›</button></div>`;
 }
 const moureMes = (ym, n) => {
   const [y, m] = ym.split('-').map(Number);
@@ -489,10 +506,20 @@ $('#agPendents').addEventListener('click', () => ((ag.pendents = !ag.pendents), 
 
 $('#mesAnt').addEventListener('click', () => ((mes = moureMes(mes, -1)), renderMes()));
 $('#mesSeg').addEventListener('click', () => ((mes = moureMes(mes, 1)), renderMes()));
-$('#mesAvui').addEventListener('click', () => ((mes = avui().slice(0, 7)), renderMes()));
+$('#mesAvui').addEventListener('click', () => ((mes = avui().slice(0, 7)), (mesSel = avui()), renderMes()));
 $('#mesGraella').addEventListener('click', (e) => {
   const b = e.target.closest('[data-dia]');
-  if (b) anarDia(b.dataset.dia);
+  if (!b) return;
+  // Al mòbil, tocar un dia el mostra a sota; a l'ordinador obre l'agenda
+  if (esMobil()) {
+    mesSel = b.dataset.dia;
+    if (mesSel.slice(0, 7) !== mes) mes = mesSel.slice(0, 7);
+    renderMes();
+  } else anarDia(b.dataset.dia);
+});
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-obrir-dia]');
+  if (b) anarDia(b.dataset.obrirDia);
 });
 $('#tauAnt').addEventListener('click', () => ((tau.mes = moureMes(tau.mes, -1)), renderTaula()));
 $('#tauSeg').addEventListener('click', () => ((tau.mes = moureMes(tau.mes, 1)), renderTaula()));
