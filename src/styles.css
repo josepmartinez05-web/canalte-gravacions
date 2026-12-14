@@ -655,3 +655,6 @@ a.mapa .i { width: 14px; height: 14px; }
   body.tema-3 #mesTitol { flex-basis: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-top: 2px; }
   body.tema-3 .c-dia { min-height: 54px; }
 }
+/* «No assignat» en vermell */
+.pill.qui.sense, body.tema-3 .pill.qui.sense { color: var(--vermell) !important; font-style: normal; font-weight: 700 !important; }
+.pill.qui.sense .i { color: var(--vermell) !important; }
