@@ -84,8 +84,8 @@ function obsAmbMapa(g) {
     .split('\n')
     .map((l, i) => {
       if (!u[i]) return enllacos(l);
-      if (/https?:\/\//.test(l)) return `${enllacos(l)} <a class="mapa" href="${urlMapa(u[i])}" target="_blank" rel="noopener" title="Obrir al mapa">🗺️</a>`;
-      return `<a class="mapa" href="${urlMapa(u[i])}" target="_blank" rel="noopener" title="Obrir al mapa">📍 ${esc(l)}</a>`;
+      if (/https?:\/\//.test(l)) return `${enllacos(l)} <a class="mapa" href="${urlMapa(u[i])}" target="_blank" rel="noopener" title="Obrir al mapa">${ico('lloc')}</a>`;
+      return `<a class="mapa" href="${urlMapa(u[i])}" target="_blank" rel="noopener" title="Obrir al mapa">${ico('lloc')} ${esc(l)}</a>`;
     })
     .join('\n');
 }
@@ -182,45 +182,60 @@ function pintarEstat() {
 function blocMarca(g) {
   const m = marques[g.id];
   const qui = m
-    ? `<span class="g-qui">${m.estat === 'anat' ? 'Hi hem anat' : 'No hi hem anat'} · marcat per <b>${esc(m.nom || '?')}</b> ${horaCurta(m.quan)}</span>`
+    ? `<span class="g-qui">${m.estat === 'anat' ? 'Hi hem anat' : 'No hi hem anat'} · <b>${esc(m.nom || '?')}</b> · ${horaCurta(m.quan)}</span>`
     : g.data < avui() && !g.cancellat
-    ? '<span class="g-qui pendent">⏳ Sense marcar</span>'
+    ? '<span class="g-qui pendent">⏳ Encara sense marcar</span>'
     : '';
   return `<div class="g-marca" data-id="${esc(g.id)}">
-    <button class="si ${m && m.estat === 'anat' ? 'on' : ''}" data-marca="anat">✅ Hi hem anat</button>
-    <button class="no ${m && m.estat === 'noanat' ? 'on' : ''}" data-marca="noanat">❌ No hi hem anat</button>
+    <div class="seg">
+      <button class="si ${m && m.estat === 'anat' ? 'on' : ''}" data-marca="anat">${ico('si')} Hi hem anat</button>
+      <button class="no ${m && m.estat === 'noanat' ? 'on' : ''}" data-marca="noanat">${ico('no')} No hi hem anat</button>
+    </div>
     ${qui}
   </div>`;
 }
 function blocMaterial(g) {
   const c = canvis[g.id];
   const mat = materialDe(g);
-  return `${mat ? enllacos(mat) : '<span class="suau">—</span>'} <button class="btn-cam" data-cam="${esc(g.id)}" title="Canviar la CAM">✏️ Canviar</button>${
+  return `${mat ? enllacos(mat) : '<span class="suau">—</span>'} <button class="btn-cam" data-cam="${esc(g.id)}" title="Canviar la CAM">${ico('editar')} Canviar</button>${
     c ? `<small class="canviat">Canviat per ${esc(c.nom || '?')} ${horaCurta(c.quan)} · a la fulla: ${esc(c.original || '—')}</small>` : ''
   }`;
 }
+// Hora neta per a la targeta: «10:00h» -> 10:00, «16.45» -> 16:45; si no és una hora clara, el text tal qual
+function horaTargeta(g) {
+  const h = D.horaInici(g.hora);
+  if (h == null) return `<span class="g-hora text">${esc(g.hora || '—')}</span>`;
+  const hh = `${Math.floor(h / 60)}:${String(h % 60).padStart(2, '0')}`;
+  const resta = String(g.hora).replace(/^\D*\d{1,2}(?:\s*[:.,'h]\s*\d{2})?\s*h?\s*/i, '').trim();
+  return `<span class="g-hora" title="${esc(g.hora)}">${hh}</span>${resta ? `<span class="g-hora-resta">${esc(resta)}</span>` : ''}`;
+}
 function targeta(g, ambData) {
   if (g.nota)
-    return `<div class="nota">📌 ${g.apuntat ? `<b>${esc(g.apuntat)}:</b> ` : ''}${enllacos(g.nom || g.observacions || g.material)}${g.nom && g.observacions ? '\n' + enllacos(g.observacions) : ''}</div>`;
+    return `<div class="nota">${ico('nota')} ${g.apuntat ? `<b>${esc(g.apuntat)}:</b> ` : ''}${enllacos(g.nom || g.observacions || g.material)}${g.nom && g.observacions ? '\n' + enllacos(g.observacions) : ''}</div>`;
   const m = marques[g.id];
-  const camp = (et, v, html) => (v ? `<dt>${et}</dt><dd>${html || enllacos(v)}</dd>` : '');
-  return `<article class="grav ${m ? 'e-' + m.estat : ''} ${g.cancellat ? 'cancel' : ''}">
-    <div class="g-cap">
-      ${g.hora ? `<span class="g-hora">🕒 ${esc(g.hora)}</span>` : ''}
-      ${g.tipus ? `<span class="g-tipus"${estilTipus(g)}>${esc(g.tipus)}</span>` : ''}
-      ${g.cancellat ? '<span class="g-cancel">CANCEL·LAT</span>' : ''}
-      ${ambData ? `<span class="suau">${esc(D.dataLlarga(g.data))}</span>` : ''}
+  const camp = (ico, et, v, html) => (v ? `<div class="g-fila"><span class="g-ico" title="${et}">${ico}</span><div><small>${et}</small>${html || enllacos(v)}</div></div>` : '');
+  const c = D.colorTipus(g);
+  return `<article class="grav ${m ? 'e-' + m.estat : ''} ${g.cancellat ? 'cancel' : ''} ${oberts.has(g.id) ? 'obert' : ''}" data-gid="${esc(g.id)}"${c ? ` style="--tipus:${c}"` : ''}>
+    <div class="g-temps">${horaTargeta(g)}</div>
+    <div class="g-cos">
+      <div class="g-cap">
+        ${g.tipus ? `<span class="g-tipus"${estilTipus(g)}>${esc(g.tipus)}</span>` : ''}
+        ${g.cancellat ? '<span class="g-cancel">CANCEL·LAT</span>' : ''}
+        ${m ? `<span class="g-estat ${m.estat}">${m.estat === 'anat' ? '✓ Fet' : '✕ No'}</span>` : ''}
+        ${ambData ? `<span class="suau g-data">${esc(D.dataLlarga(g.data))}</span>` : ''}
+      </div>
+      <div class="g-nom">${enllacos(g.nom || '(sense títol)')}</div>
+      <div class="g-meta">
+        ${g.grava ? `<span class="pill qui">${ico('grava')} ${esc(g.grava)}</span>` : `<span class="pill qui sense">${ico('grava')} No assignat</span>`}
+        ${g.lloc ? `<a class="pill lloc" href="${urlMapa(g.lloc)}" target="_blank" rel="noopener">${ico('lloc')} ${esc(g.lloc)}</a>` : ''}
+      </div>
+      <div class="g-camps">
+        <div class="g-fila"><span class="g-ico" title="Material">${ico('material')}</span><div><small>Material</small>${blocMaterial(g)}</div></div>
+        ${camp(ico('obs'), 'Observacions', g.observacions, obsAmbMapa(g))}
+        ${camp(ico('apuntat'), 'Apuntat per', g.apuntat)}
+      </div>
+      ${blocMarca(g)}
     </div>
-    <div class="g-nom">${enllacos(g.nom || '(sense títol)')}</div>
-    <dl class="g-camps">
-      ${camp('📍 Lloc', g.lloc, `<a href="${urlMapa(g.lloc)}" target="_blank" rel="noopener">${esc(g.lloc)}</a>`)}
-      ${camp('🎥 Grava', g.grava)}
-      ${camp('✍️ Apuntat per', g.apuntat)}
-      ${camp('🎬 Tipus', g.tipus)}
-      <dt>🎒 Material</dt><dd>${blocMaterial(g)}</dd>
-      ${camp('📝 Observacions', g.observacions, obsAmbMapa(g))}
-    </dl>
-    ${blocMarca(g)}
   </article>`;
 }
 
@@ -232,19 +247,62 @@ function blocDia(dia, llista, mostrarBuit) {
   const grav = llista.filter(esGravacio);
   const notes = llista.filter((g) => g.nota);
   return `<section class="dia ${dia === avui() ? 'avui' : ''}" data-dia="${dia}">
-    <div class="dia-cap"><h2>${esc(D.dataLlarga(dia, dia.slice(0, 4) !== avui().slice(0, 4)))}</h2><span class="compte">${n ? (n === 1 ? '1 gravació' : n + ' gravacions') : ''}</span></div>
-    ${nota ? `<div class="nota-dia">${enllacos(nota)}</div>` : ''}
+    <div class="dia-cap"><span class="dc-num">${+dia.slice(8)}</span><div class="dc-txt"><h2>${esc(D.dataLlarga(dia, dia.slice(0, 4) !== avui().slice(0, 4)))}</h2><span class="compte">${n ? (n === 1 ? '1 gravació' : n + ' gravacions') : 'Cap gravació'}</span></div></div>
+    ${nota ? `<div class="nota-dia">${ico('dia')} ${enllacos(nota)}</div>` : ''}
     ${notes.map((g) => targeta(g)).join('')}
     ${grav.length ? `<div class="targetes">${grav.map((g) => targeta(g)).join('')}</div>` : `<div class="buit">${dades ? 'No hi ha cap gravació apuntada.' : ''}</div>`}
   </section>`;
 }
+function pintarTira() {
+  const el = $('#agTira');
+  if (!el) return;
+  const DOW = ['dg', 'dl', 'dt', 'dc', 'dj', 'dv', 'ds'];
+  let h = '';
+  for (let i = -3; i <= 13; i++) {
+    const d = D.sumaDies(ag.inici, i);
+    const n = (perDia[d] || []).filter((g) => esGravacio(g) && (!ag.meves || meva(g))).length;
+    h += `<button class="td ${d === ag.inici ? 'sel' : ''} ${d === avui() ? 'avui' : ''}" data-tira="${d}">
+      <span class="td-dow">${DOW[D.deIso(d).getDay()]}</span><span class="td-num">${+d.slice(8)}</span><span class="td-n">${n ? n : ''}</span></button>`;
+  }
+  el.innerHTML = h;
+  const sel = el.querySelector('.sel');
+  if (sel) el.scrollLeft = sel.offsetLeft - el.clientWidth / 2 + sel.clientWidth / 2;
+}
+function pintarHola() {
+  const el = $('#hola');
+  if (!el) return;
+  const h = new Date().getHours();
+  const salut = h < 13 ? 'Bon dia' : h < 20 ? 'Bona tarda' : 'Bona nit';
+  const nom = String(cfg.nom || '').split(/\s+/)[0];
+  const avuiG = (perDia[avui()] || []).filter((g) => esGravacio(g) && !g.cancellat);
+  const meves = cfg.alies ? avuiG.filter(meva).length : 0;
+  el.innerHTML = `<div class="hola-txt"><small>${esc(D.dataLlarga(avui()))}</small><h1>${salut}${nom ? ', ' + esc(nom) : ''}</h1>
+    <p>${avuiG.length ? `Avui hi ha <b>${avuiG.length}</b> ${avuiG.length === 1 ? 'gravació' : 'gravacions'}${meves ? ` · <b>${meves}</b> ${meves === 1 ? 'és teva' : 'són teves'}` : ''}` : 'Avui no hi ha gravacions apuntades'}</p></div>`;
+}
+// Tema 2: en tocar una gravació es despleguen els detalls
+const oberts = new Set();
+document.addEventListener('click', (e) => {
+  if (!document.body.classList.contains('tema-3') || window.innerWidth > 760) return;
+  if (e.target.closest('a, button, input, select, label')) return;
+  const t = e.target.closest('.grav');
+  if (!t || !t.dataset.gid) return;
+  t.classList.toggle('obert');
+  if (t.classList.contains('obert')) oberts.add(t.dataset.gid);
+  else oberts.delete(t.dataset.gid);
+});
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tira]');
+  if (b) anarDia(b.dataset.tira);
+});
 function renderAgenda() {
+  pintarTira();
+  pintarHola();
   $('#agData').value = ag.inici;
   $('#agMeves').checked = ag.meves;
   const des = D.sumaDies(avui(), -30);
   const pend = gravacions().filter((g) => g.data >= des && g.data < avui() && pendent(g) && (!ag.meves || meva(g)));
   const bp = $('#agPendents');
-  bp.textContent = ag.pendents ? '✖ Tornar a l’agenda' : `⏳ Sense marcar (${pend.length})`;
+  bp.innerHTML = ag.pendents ? `${ico('tancar')} Tornar a l’agenda` : `${ico('rellotge')} Sense marcar (${pend.length})`;
   bp.className = 'xip ' + (ag.pendents ? 'actiu' : pend.length ? 'avis' : '');
   bp.classList.toggle('hidden', !ag.pendents && !pend.length);
   const filtre = (g) => (!ag.meves || meva(g) || g.nota) && coincideix(g, ag.buscar);
@@ -386,6 +444,7 @@ $('#taula').addEventListener('change', (e) => {
 // ---------- Vistes ----------
 function mostrarVista(v) {
   vista = v;
+  document.body.dataset.vista = v;
   $$('.menu button').forEach((b) => b.classList.toggle('actiu', b.dataset.vista === v));
   $$('.vista').forEach((s) => s.classList.toggle('actiu', s.id === 'v-' + v));
   pintar();
@@ -927,6 +986,9 @@ setInterval(() => {
 }, 60 * 1000);
 
 // ---------- Inici ----------
+document.body.dataset.vista = vista;
+// Estil del mòbil: capçalera amb salutació, tira de dies i llista desplegable (tema-3)
+document.body.classList.add('tema-3');
 llegirHash();
 if (!cfg.fulla || !cfg.nom) demanarBenvinguda();
 pintarAcces();

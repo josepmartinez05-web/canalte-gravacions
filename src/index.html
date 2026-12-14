@@ -19,20 +19,22 @@
   <header class="barra">
     <div class="marca"><img src="icons/icon-192.png" alt="" /><span>CanalTE <b>Gravacions</b></span></div>
     <nav class="menu" id="menu">
-      <button data-vista="agenda" class="actiu"><span class="ico">📋</span><span>Agenda</span></button>
-      <button data-vista="mes"><span class="ico">🗓️</span><span>Mes</span></button>
-      <button data-vista="taula"><span class="ico">📊</span><span>Taula</span></button>
-      <button data-vista="config"><span class="ico">⚙️</span><span>Configuració</span></button>
-      <button data-vista="admin" id="menuAdmin" class="hidden"><span class="ico">🛡️</span><span class="txt">Administració</span></button>
+      <button data-vista="agenda" class="actiu"><span class="ico" data-ico="agenda"></span><span>Agenda</span></button>
+      <button data-vista="mes"><span class="ico" data-ico="mes"></span><span>Mes</span></button>
+      <button data-vista="taula"><span class="ico" data-ico="taula"></span><span>Taula</span></button>
+      <button data-vista="config"><span class="ico" data-ico="config"></span><span>Configuració</span></button>
+      <button data-vista="admin" id="menuAdmin" class="hidden"><span class="ico" data-ico="admin"></span><span class="txt">Administració</span></button>
     </nav>
-    <button class="btn-ico" id="btnRefrescar" title="Tornar a llegir la fulla">⟳</button>
+    <button class="btn-ico" id="btnRefrescar" title="Tornar a llegir la fulla" data-ico="refrescar"></button>
   </header>
 
+  <div class="hola" id="hola"></div>
   <div id="estat" class="estat"></div>
 
   <main>
     <!-- AGENDA -->
     <section class="vista actiu" id="v-agenda">
+      <div class="tira" id="agTira"></div>
       <div class="eines">
         <div class="nav-dies">
           <button class="btn" id="agAnt" title="Setmana anterior">‹</button>
@@ -40,7 +42,7 @@
           <button class="btn" id="agSeg" title="Setmana següent">›</button>
           <input type="date" id="agData" aria-label="Anar a un dia" />
         </div>
-        <input type="search" id="agBuscar" placeholder="Cercar tema, lloc, persona…" />
+        <div class="cerca"><span data-ico="cerca"></span><input type="search" id="agBuscar" placeholder="Cercar tema, lloc, persona…" /></div>
         <div class="filtres">
           <label class="xip"><input type="checkbox" id="agMeves" /> Només les meves</label>
           <button class="xip" id="agPendents"></button>
@@ -202,6 +204,7 @@
   <script src="dades.js"></script>
   <script src="vendor/firebase.js"></script>
   <script src="nuvol.js"></script>
+  <script src="icones.js"></script>
   <script src="app.js"></script>
   <script src="admin.js"></script>
   <script src="web.js"></script>

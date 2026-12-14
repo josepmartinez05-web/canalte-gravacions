@@ -28,7 +28,7 @@ const Admin = (() => {
   function pintar() {
     const n = dispositius.filter((d) => d.estat === 'pendent').length;
     const b = document.querySelector('#menuAdmin .ico');
-    if (b) b.textContent = n ? '🔴' : '🛡️';
+    if (b) b.classList.toggle('amb-avis', n > 0);
     const t = document.querySelector('#menuAdmin .txt');
     if (t) t.textContent = n ? `Administració (${n})` : 'Administració';
   }
