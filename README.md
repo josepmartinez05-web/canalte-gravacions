@@ -68,7 +68,7 @@ node scripts/prova-dades.js fulla.csv   # provar el lector amb un CSV de la full
 
 ## Columnes «ANAT?» i «CAM CANVIADA» a la fulla (opcional)
 `apps-script/CanalTE-Gravacions.gs` és un script de Google que escriu a la pestanya *Planning Gravacions*
-les marques de l'app (columna J), les CAM canviades (columna K) i, amagat a la columna L, el color de cada cel·la REPOR (l'app el mostra igual), cada 10 minuts.
+les marques de l'app (columna J), les CAM canviades (columna K) i, amagat a la columna L, el color de cada cel·la REPOR (l'app el mostra igual) i, a la M (amagada), si la fila està ratllada (no es fa), cada 10 minuts.
 S'instal·la a la fulla: *Extensions → Apps Script* → enganxar el fitxer → *Desa* → executar `activar`.
 Si es publica com a *Aplicació web* (accés: qualsevol), l'app el crida en marcar o canviar una CAM i les columnes s'actualitzen en segons
 (l'adreça queda a la cel·la L1 amagada). Es genera amb `node scripts/build-apps-script.js` (porta el mateix lector que l'app, `src/dades.js`).

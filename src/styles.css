@@ -695,3 +695,12 @@ a.mapa .i { width: 14px; height: 14px; }
   .menu, body.tema-3 .menu { background: rgba(255, 255, 255, .55); }
   .td.sel, body.tema-3 .td.sel { background: #10222c; color: #fff; }
 }
+
+/* Gravació ratllada a la fulla (no es fa): tot el text ratllat, com a l'Excel */
+.grav.ratllat { opacity: .6; }
+.grav.ratllat .g-hora, .grav.ratllat .g-hora-resta, .grav.ratllat .g-nom, .grav.ratllat .pill,
+.grav.ratllat .g-fila > div, .grav.ratllat .g-tipus {
+  text-decoration: line-through; text-decoration-thickness: 1.5px;
+}
+.grav.ratllat::before { background: var(--suau) !important; }
+.taula tr.cancel td { text-decoration: line-through; opacity: .6; }

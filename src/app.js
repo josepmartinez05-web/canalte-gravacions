@@ -226,12 +226,12 @@ function targeta(g, ambData) {
   const m = marques[g.id];
   const camp = (ico, et, v, html) => (v ? `<div class="g-fila"><span class="g-ico" title="${et}">${ico}</span><div><small>${et}</small>${html || enllacos(v)}</div></div>` : '');
   const c = D.colorTipus(g);
-  return `<article class="grav ${m ? 'e-' + m.estat : ''} ${g.cancellat ? 'cancel' : ''} ${oberts.has(g.id) ? 'obert' : ''}" data-gid="${esc(g.id)}"${c ? ` style="--tipus:${c}"` : ''}>
+  return `<article class="grav ${m ? 'e-' + m.estat : ''} ${g.cancellat ? 'cancel' : ''} ${g.ratllat ? 'ratllat' : ''} ${oberts.has(g.id) ? 'obert' : ''}" data-gid="${esc(g.id)}"${c ? ` style="--tipus:${c}"` : ''}>
     <div class="g-temps">${horaTargeta(g)}</div>
     <div class="g-cos">
       <div class="g-cap">
         ${g.tipus ? `<span class="g-tipus"${estilTipus(g)}>${esc(g.tipus)}</span>` : ''}
-        ${g.cancellat ? '<span class="g-cancel">CANCEL·LAT</span>' : ''}
+        ${g.cancellat && !g.ratllat ? '<span class="g-cancel">CANCEL·LAT</span>' : ''}
         ${m ? `<span class="g-estat ${m.estat}">${m.estat === 'anat' ? '✓ Fet' : '✕ No'}</span>` : ''}
         ${ambData ? `<span class="suau g-data">${esc(D.dataLlarga(g.data))}</span>` : ''}
       </div>

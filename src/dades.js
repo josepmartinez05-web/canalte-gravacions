@@ -125,6 +125,7 @@
       if (/^qui$/i.test(a) && /^repor/i.test(g.tipus)) continue; // fila de títols repetida
       g.nota = !g.hora && !g.lloc && !g.grava && !g.tipus; // text apuntat al dia, no és una gravació
       g.cancellat = /cancel[·.l]*at|anul[·.l]*at|suspès|suspes/i.test([g.nom, g.observacions, g.hora].join(' '));
+      if (/^x$/i.test(c(12))) { g.cancellat = true; g.ratllat = true; } // ratllada a la fulla (columna M, l'escriu l'script)
       g.ordre = ordre++;
       g.fila = numFila + 1; // número de fila a la fulla (1 = primera)
       const base = hash([g.data, normal(g.nom) || normal(g.hora + ' ' + g.grava + ' ' + g.observacions)].join('|'));

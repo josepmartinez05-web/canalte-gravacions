@@ -4,6 +4,7 @@
      columna J  «ANAT?»        ✅ Sí / ❌ No, qui ho ha marcat i quan (des de l'app)
      columna K  «CAM CANVIADA» la CAM que s'ha posat a l'app, si algú l'ha canviat
      columna L  (amagada) el color de la cel·la REPOR, perquè l'app el mostri igual
+     columna M  (amagada) «x» si la gravació està ratllada a la fulla (vol dir que no es fa)
    S'actualitza sol cada 10 minuts. També: menú «CanalTE → Actualitzar ara».
    A més, fa de «rellotge» dels avisos al mòbil: a les 8 i 1 hora abans de cada gravació
    demana a GitHub que els enviï (cal posar-hi una vegada el token: menú «CanalTE → Configurar els avisos»).
@@ -18,6 +19,7 @@ var CANALTE = {
   colAnat: 10, // J
   colCam: 11, // K
   colColor: 12, // L (amagada)
+  colRatllat: 13, // M (amagada): «x» si la gravació està ratllada (no es fa)
   minuts: 10,
   repo: 'josepmartinez05-web/canalte-gravacions',
   horaAvis: 8,
@@ -115,7 +117,7 @@ function revisioRapida() {
   PropertiesService.getScriptProperties().deleteProperty('REVISIO');
   var ss = SpreadsheetApp.getActive();
   var full = ss.getSheetByName(CANALTE.pestanya);
-  var files = full.getRange(1, 1, full.getLastRow(), 12).getDisplayValues();
+  var files = full.getRange(1, 1, full.getLastRow(), 13).getDisplayValues();
   rellotgeAvisos_(Dades.llegirFulla(files).gravacions);
 }
 
@@ -236,17 +238,25 @@ function actualitzar() {
   var canvis = llegirColleccio_(clau, 'canvis');
 
   // Columnes noves si la fulla no en té prou
-  if (full.getMaxColumns() < CANALTE.colColor) full.insertColumnsAfter(full.getMaxColumns(), CANALTE.colColor - full.getMaxColumns());
+  if (full.getMaxColumns() < CANALTE.colRatllat) full.insertColumnsAfter(full.getMaxColumns(), CANALTE.colRatllat - full.getMaxColumns());
   var colors = full.getRange(1, 2, files.length, 1).getBackgrounds();
+  // Text ratllat (columna D, el nom; si està buida, qualsevol de A–H)
+  var linies = full.getRange(1, 1, files.length, 8).getFontLines();
+  var ratllat = function (fila) {
+    var l = linies[fila];
+    if (String(files[fila][3]).trim()) return l[3] === 'line-through';
+    for (var c = 0; c < 8; c++) if (String(files[fila][c]).trim() && l[c] === 'line-through') return true;
+    return false;
+  };
 
   var n = files.length;
   var url = urlServei_();
   var nou = [];
-  for (var i = 0; i < n; i++) nou.push(['', '', '']);
+  for (var i = 0; i < n; i++) nou.push(['', '', '', '']);
   // Títols (a la fila de QUI / REPOR / HORA…)
   for (var t = 0; t < Math.min(n, 10); t++) {
     if (/^qui$/i.test(String(files[t][0]).trim())) {
-      nou[t] = ['ANAT? (app)', 'CAM CANVIADA (app)', 'color REPOR (app)'];
+      nou[t] = ['ANAT? (app)', 'CAM CANVIADA (app)', 'color REPOR (app)', 'ratllat (app)'];
       break;
     }
   }
@@ -260,15 +270,20 @@ function actualitzar() {
     if (c) nou[fila][1] = text_(c.material + ' – ' + (c.nom || '?') + ' ' + quan_(c.quan));
     var color = String(colors[fila][0] || '').toLowerCase();
     if (g.tipus && /^#[0-9a-f]{6}$/.test(color) && color !== '#ffffff') nou[fila][2] = color;
+    if (ratllat(fila)) {
+      nou[fila][3] = 'x';
+      g.cancellat = true; // que no s'enviïn avisos d'aquesta gravació
+    }
   });
 
   // Només escriure si ha canviat alguna cosa (no omplir l'historial de versions)
-  var rang = full.getRange(1, CANALTE.colAnat, n, 3);
+  var rang = full.getRange(1, CANALTE.colAnat, n, 4);
   var ara = rang.getDisplayValues();
   var diferent = false;
-  for (var k = 0; k < n && !diferent; k++) if (ara[k][0] !== nou[k][0] || ara[k][1] !== nou[k][1] || ara[k][2] !== nou[k][2]) diferent = true;
+  for (var k = 0; k < n && !diferent; k++) if (ara[k][0] !== nou[k][0] || ara[k][1] !== nou[k][1] || ara[k][2] !== nou[k][2] || ara[k][3] !== nou[k][3]) diferent = true;
   if (diferent) rang.setValues(nou);
   if (!full.isColumnHiddenByUser(CANALTE.colColor)) full.hideColumns(CANALTE.colColor);
+  if (!full.isColumnHiddenByUser(CANALTE.colRatllat)) full.hideColumns(CANALTE.colRatllat);
   try {
     assegurarAvisImmediat_();
     rellotgeAvisos_(gravacions);
