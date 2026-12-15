@@ -37,14 +37,23 @@ async function main() {
   }
   console.log(`${llista.length} reportatges · ${llista.filter((x) => x.estat !== 'fet').length} per fer`);
 
-  const ara = {};
-  for (const x of llista) if (x.edita && x.estat !== 'fet') ara[x.id] = D.normal(x.edita);
-  const abans = llegirEstat();
-  guardarEstat(ara);
-  if (!abans) return console.log('Primera vegada: s’apunta l’estat actual sense avisar.');
-
-  // Nous encàrrecs: reportatge per fer amb una persona que abans no hi era
-  const nous = llista.filter((x) => ara[x.id] && abans[x.id] !== ara[x.id]);
+  // Estat: per a cada reportatge, les persones a qui ja s'ha avisat (mai s'avisa dues vegades la mateixa).
+  // No s'esborra res encara que una lectura no el vegi, perquè una còpia antiga de la fulla no faci repetir avisos.
+  const abansCru = llegirEstat();
+  const estat = {};
+  for (const [k, v] of Object.entries(abansCru || {})) estat[k] = Array.isArray(v) ? v : [v];
+  const nous = [];
+  for (const x of llista) {
+    if (!x.edita || x.estat === 'fet') continue;
+    const qui = D.normal(x.edita);
+    const ja = estat[x.id] || (estat[x.id] = []);
+    if (!ja.includes(qui)) {
+      ja.push(qui);
+      if (abansCru) nous.push(x);
+    }
+  }
+  guardarEstat(estat);
+  if (!abansCru) return console.log('Primera vegada: s’apunta l’estat actual sense avisar.');
   console.log(`Encàrrecs nous: ${nous.length}`);
   if (!nous.length) return;
 
