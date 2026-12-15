@@ -679,3 +679,19 @@ a.mapa .i { width: 14px; height: 14px; }
   body.tema-3 .menu button { font-size: 10.5px; padding: 6px 2px; }
   body.tema-3 .grav.repor .g-temps { padding-left: 12px; }
 }
+
+/* L'app és sempre clara, encara que el mòbil estigui en mode fosc
+   (el disseny té el fons blau clar i quadres blancs: amb text clar no es llegia) */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fons: #f2f5f8; --carta: #ffffff; --text: #11222b; --suau: #5d7280; --linia: #dce6eb;
+    --blau-suau: #e3f6fc; --verd-suau: #def5e8; --vermell-suau: #fde5e5; --groc-suau: #fff3d6;
+    --ombra: 0 1px 2px rgba(16, 40, 52, 0.04), 0 8px 24px rgba(16, 40, 52, 0.07);
+    color-scheme: light;
+  }
+  body.tema-3 { --fons: #eef7fb; }
+}
+@media (max-width: 760px) and (prefers-color-scheme: dark) {
+  .menu, body.tema-3 .menu { background: rgba(255, 255, 255, .55); }
+  .td.sel, body.tema-3 .td.sel { background: #10222c; color: #fff; }
+}
