@@ -136,10 +136,17 @@ function rellotgeAvisos_(gravacions) {
       return f.getSheetId() === CANALTE.gidReportatges;
     })[0];
     if (fr && fr.getLastRow() > 0) {
-      var v = fr.getRange(1, 1, fr.getLastRow(), 9).getDisplayValues();
-      var txt = v.map(function (r) { return [r[0], r[2], r[3], r[4], r[8]].join('|'); }).join('\n');
-      var firma = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, txt, Utilities.Charset.UTF_8));
-      if (firma !== props.getProperty('REPOR_SIG') && llancar_('avis-reportatges.yml')) props.setProperty('REPOR_SIG', firma);
+      var v = fr.getRange(1, 1, fr.getLastRow(), 12).getDisplayValues();
+      // Reportatges per fer amb algú assignat: s'envien directament a GitHub (així no depèn d'una còpia antiga de la fulla)
+      var perFer = Dades.llegirReportatges(v)
+        .filter(function (r) { return r.estat !== 'fet' && r.edita; })
+        .map(function (r) {
+          return { id: r.id, nom: r.nom.slice(0, 150), tipus: r.tipus.slice(0, 60), durada: r.durada.slice(0, 30), notes: r.notes.slice(0, 120), edita: r.edita.slice(0, 60) };
+        });
+      var json = JSON.stringify(perFer);
+      if (json.length > 40000) json = JSON.stringify(perFer.map(function (r) { return { id: r.id, nom: r.nom.slice(0, 80), tipus: r.tipus, edita: r.edita }; }));
+      var firma = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, json, Utilities.Charset.UTF_8));
+      if (firma !== props.getProperty('REPOR_SIG') && llancar_('avis-reportatges.yml', { dades: json })) props.setProperty('REPOR_SIG', firma);
     }
   } catch (err) {
     console.log('Reportatges: ' + err);

@@ -7,6 +7,11 @@ on:
   schedule:
     - cron: '23 6-20/2 * * *'
   workflow_dispatch:
+    inputs:
+      dades:
+        description: 'Reportatges per fer (ho omple l’script de la fulla)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -37,6 +42,7 @@ jobs:
           FULLA: ${{ secrets.FULLA }}
           VAPID_PRIVADA: ${{ secrets.VAPID_PRIVADA }}
           NODE_PATH: ${{ runner.temp }}/wp/node_modules
+          DADES: ${{ inputs.dades }}
         run: node scripts/avis-reportatges.js
       - uses: actions/cache/save@v4
         if: always()

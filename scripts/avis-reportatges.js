@@ -25,9 +25,16 @@ async function main() {
   const id = D.idFulla(process.env.FULLA);
   if (!id) throw new Error('Falta el secret FULLA.');
   if (!process.env.VAPID_PRIVADA) throw new Error('Falta el secret VAPID_PRIVADA.');
-  const r = await fetch(D.urlCSV(id, C.gidReportatges));
-  if (!r.ok) throw new Error('No es pot llegir la pestanya de reportatges: ' + r.status);
-  const llista = D.llegirReportatges(D.llegirCSV(await r.text()));
+  let llista;
+  if (process.env.DADES) {
+    // L'script de la fulla ens envia els reportatges per fer tal com estan ara mateix
+    llista = JSON.parse(process.env.DADES).map((x) => ({ ...x, estat: 'pendent' }));
+    console.log('Dades rebudes de l’script de la fulla');
+  } else {
+    const r = await fetch(D.urlCSV(id, C.gidReportatges));
+    if (!r.ok) throw new Error('No es pot llegir la pestanya de reportatges: ' + r.status);
+    llista = D.llegirReportatges(D.llegirCSV(await r.text()));
+  }
   console.log(`${llista.length} reportatges · ${llista.filter((x) => x.estat !== 'fet').length} per fer`);
 
   const ara = {};
