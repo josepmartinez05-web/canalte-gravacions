@@ -29,7 +29,7 @@
     if (m) return m[1];
     return /^[a-zA-Z0-9_-]{20,}$/.test(t) ? t : null;
   }
-  const urlCSV = (id) => `https://docs.google.com/spreadsheets/d/${id}/export?format=csv&gid=0`;
+  const urlCSV = (id, gid) => `https://docs.google.com/spreadsheets/d/${id}/export?format=csv&gid=${gid || 0}`;
 
   // "dijous 20 d'agost del 2026" -> "2026-08-20"
   function dataDe(v) {
@@ -184,6 +184,37 @@
     return `${NOMS_DIA[d.getDay()]} ${d.getDate()} ${NOMS_MES_DE[d.getMonth()]}${ambAny ? ' de ' + d.getFullYear() : ''}`;
   }
 
+  // ---------- Pestanya «Control Reportatges i Especials» ----------
+  // Columnes: A TIPUS · B DURACIÓ · C DATA (aammdd) · D NOM · E EDITA · F GRAFISME · G PATROCINIS · H NOTES
+  //           I FET (buit = pendent, «EDICIÓ», «FET») · J YOUTUBE · K DELTA.CAT · L ENLLAÇ
+  function llegirReportatges(files) {
+    const out = [];
+    const vistos = new Map();
+    let capcalera = false;
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      const c = (n) => net(f[n]);
+      if (!capcalera) {
+        if (/^tipus$/i.test(c(0)) && /^nom$/i.test(c(3))) capcalera = true;
+        continue;
+      }
+      const r = {
+        fila: i + 1, tipus: c(0), durada: c(1), dataText: c(2), nom: c(3), edita: c(4), grafisme: c(5),
+        patrocinis: c(6), notes: c(7), fet: c(8), youtube: c(9), delta: c(10), enllac: c(11),
+      };
+      if (!r.nom && !r.tipus) continue;
+      const m = r.dataText.match(/^(\d{2})(\d{2})(\d{2})$/);
+      r.data = m ? `20${m[1]}-${m[2]}-${m[3]}` : '';
+      r.estat = /^fet/i.test(r.fet) ? 'fet' : /edici/i.test(r.fet) ? 'edicio' : 'pendent';
+      const base = 'r' + hash([normal(r.tipus), normal(r.nom), r.dataText].join('|'));
+      const n = (vistos.get(base) || 0) + 1;
+      vistos.set(base, n);
+      r.id = base + (n > 1 ? '-' + n : '');
+      out.push(r);
+    }
+    return out;
+  }
+
   // Hora d'inici en minuts des de mitjanit ("16.45h" -> 1005, "10-10:30 h" -> 600). Sense hora clara: null
   function horaInici(hora) {
     const m = String(hora || '').match(/(\d{1,2})(?:\s*[:.,'h]\s*(\d{2}))?/i);
@@ -258,5 +289,5 @@
     return { titol, cos, dia, tag: 'canalte-' + dia, total: grav.length };
   }
 
-  return { MESOS, NOMS_MES, NOMS_DIA, idFulla, urlCSV, dataDe, llegirCSV, llegirFulla, esMeva, normal, hash, clauFulla, horaInici, ubicacions, colorTipus, textSobre, iso, deIso, sumaDies, avuiMadrid, dataLlarga, textAvis, pad };
+  return { MESOS, NOMS_MES, NOMS_DIA, idFulla, urlCSV, dataDe, llegirCSV, llegirFulla, esMeva, normal, hash, clauFulla, llegirReportatges, horaInici, ubicacions, colorTipus, textSobre, iso, deIso, sumaDies, avuiMadrid, dataLlarga, textAvis, pad };
 });

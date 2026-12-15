@@ -18,6 +18,7 @@
     web: 'https://josepmartinez05-web.github.io/canalte-gravacions/',
     descarregues: 'https://github.com/josepmartinez05-web/canalte-gravacions/releases/latest',
     horaAvis: 8,
+    gidReportatges: '1801376764', // pestanya «Control Reportatges i Especials»
   };
   if (typeof module === 'object' && module.exports) module.exports = CONFIG;
   else arrel.CANALTE_CONFIG = CONFIG;

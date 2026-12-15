@@ -36,6 +36,8 @@ function guardarLS(k, v) {
 const cfg = Object.assign({ fulla: '', nom: '', alies: '', filtre: 'totes', avisEscriptori: true }, llegirLS('ct-cfg', {}));
 const desarCfg = () => guardarLS('ct-cfg', cfg);
 let dades = llegirLS('ct-dades', null); // { fulla, gravacions, dies, actualitzat }
+let repor = llegirLS('ct-repor', null); // pestanya de reportatges: { fulla, llista, empremta }
+if (repor && repor.fulla !== cfg.fulla) repor = null;
 if (dades && dades.fulla !== cfg.fulla) dades = null;
 let marques = {};
 let canvis = {}; // material (CAM) canviat des de l'app
@@ -111,8 +113,8 @@ function coincideix(g, q) {
 const pendent = (g) => esGravacio(g) && !g.cancellat && !marques[g.id];
 
 // ---------- Llegir la fulla ----------
-async function textFulla(id) {
-  const url = D.urlCSV(id);
+async function textFulla(id, gid) {
+  const url = D.urlCSV(id, gid);
   if (hasApi) return window.api.llegirFulla(url);
   const r = await fetch(url, { cache: 'no-store' });
   if (!r.ok) throw new Error(r.status === 404 ? 'No es troba la fulla.' : 'Google ha respost ' + r.status);
@@ -133,7 +135,16 @@ async function llegirFulla(manual, silenci) {
   }
   let canviat = true;
   try {
-    const t = await textFulla(cfg.fulla);
+    const [t, tr] = await Promise.all([textFulla(cfg.fulla), textFulla(cfg.fulla, C.gidReportatges).catch(() => null)]);
+    // Pestanya de reportatges (si no es pot llegir, es queda la que hi havia)
+    if (tr) {
+      const er = D.hash(tr) + '-' + tr.length;
+      if (!repor || repor.empremta !== er) {
+        repor = { fulla: cfg.fulla, llista: D.llegirReportatges(D.llegirCSV(tr)), empremta: er };
+        guardarLS('ct-repor', repor);
+        if (vista === 'repor' || vista === 'agenda') pintar();
+      }
+    }
     const empremta = D.hash(t) + '-' + t.length;
     if (dades && dades.empremta === empremta) {
       // la fulla no ha canviat: només apuntar l'hora
@@ -276,8 +287,10 @@ function pintarHola() {
   const nom = String(cfg.nom || '').split(/\s+/)[0];
   const avuiG = (perDia[avui()] || []).filter((g) => esGravacio(g) && !g.cancellat);
   const meves = cfg.alies ? avuiG.filter(meva).length : 0;
+  const perEditar = cfg.alies ? reportatges().filter((r) => r.estat !== 'fet' && meuRepor(r)).length : 0;
+  const txtEditar = perEditar ? `<p class="hola-rp" data-vista-anar="repor">${ico('repor')} Tens <b>${perEditar}</b> ${perEditar === 1 ? 'reportatge' : 'reportatges'} per editar ›</p>` : '';
   el.innerHTML = `<div class="hola-txt"><small>${esc(D.dataLlarga(avui()))}</small><h1>${salut}${nom ? ', ' + esc(nom) : ''}</h1>
-    <p>${avuiG.length ? `Avui hi ha <b>${avuiG.length}</b> ${avuiG.length === 1 ? 'gravació' : 'gravacions'}${meves ? ` · <b>${meves}</b> ${meves === 1 ? 'és teva' : 'són teves'}` : ''}` : 'Avui no hi ha gravacions apuntades'}</p></div>`;
+    <p>${avuiG.length ? `Avui hi ha <b>${avuiG.length}</b> ${avuiG.length === 1 ? 'gravació' : 'gravacions'}${meves ? ` · <b>${meves}</b> ${meves === 1 ? 'és teva' : 'són teves'}` : ''}` : 'Avui no hi ha gravacions apuntades'}</p>${txtEditar}</div>`;
 }
 // Tema 2: en tocar una gravació es despleguen els detalls
 const oberts = new Set();
@@ -289,6 +302,16 @@ document.addEventListener('click', (e) => {
   t.classList.toggle('obert');
   if (t.classList.contains('obert')) oberts.add(t.dataset.gid);
   else oberts.delete(t.dataset.gid);
+});
+document.addEventListener('click', (e) => {
+  const v = e.target.closest('[data-vista-anar]');
+  if (v) {
+    if (v.dataset.vistaAnar === 'repor') {
+      rp.filtre = 'actius';
+      rp.meus = true;
+    }
+    mostrarVista(v.dataset.vistaAnar);
+  }
 });
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-tira]');
@@ -386,6 +409,91 @@ const moureMes = (ym, n) => {
   return `${d.getFullYear()}-${D.pad(d.getMonth() + 1)}`;
 };
 
+// ---------- Reportatges ----------
+const rp = { filtre: 'actius', buscar: '', meus: !!cfg.rpMeus };
+const reportatges = () => (repor && repor.llista) || [];
+const meuRepor = (r) => D.esMeva({ grava: r.edita }, cfg.alies);
+const MESOS_CURTS = ['gen', 'febr', 'març', 'abr', 'maig', 'juny', 'jul', 'ag', 'set', 'oct', 'nov', 'des'];
+const ESTAT_RP = { pendent: 'Pendent', edicio: 'En edició', fet: 'Fet' };
+function targetaRepor(r) {
+  const c = D.colorTipus({ tipus: r.tipus });
+  const camp = (icona, et, v, html) => (v ? `<div class="g-fila"><span class="g-ico" title="${et}">${icona}</span><div><small>${et}</small>${html || enllacos(v)}</div></div>` : '');
+  const data = r.data ? `${+r.data.slice(8)} ${MESOS_CURTS[+r.data.slice(5, 7) - 1]}` : '';
+  const links = [r.youtube && ['YouTube', r.youtube], r.delta && ['Delta.cat', r.delta], r.enllac && ['Enllaç', r.enllac]]
+    .filter((x) => x && /^https?:\/\//.test(x[1].trim()))
+    .map(([et, u]) => `<a class="pill lloc" href="${esc(u.trim())}" target="_blank" rel="noopener">${et} ↗</a>`)
+    .join(' ');
+  return `<article class="grav repor rp-${r.estat} ${oberts.has(r.id) ? 'obert' : ''}" data-gid="${esc(r.id)}"${c ? ` style="--tipus:${c}"` : ''}>
+    <div class="g-temps"><span class="g-hora rp-data">${data || '—'}</span></div>
+    <div class="g-cos">
+      <div class="g-cap">
+        ${r.tipus ? `<span class="g-tipus"${estilTipus({ tipus: r.tipus })}>${esc(r.tipus)}</span>` : ''}
+        <span class="rp-estat ${r.estat}">${ESTAT_RP[r.estat]}</span>
+      </div>
+      <div class="g-nom">${enllacos(r.nom || '(sense títol)')}</div>
+      <div class="g-meta">
+        ${r.edita ? `<span class="pill qui">${ico('editar')} ${esc(r.edita)}</span>` : `<span class="pill qui sense">${ico('editar')} No assignat</span>`}
+      </div>
+      <div class="g-camps">
+        ${camp(ico('rellotge'), 'Durada', r.durada)}
+        ${camp(ico('obs'), 'Notes', r.notes)}
+        ${camp(ico('apuntat'), 'Grafisme', r.grafisme)}
+        ${camp(ico('nota'), 'Patrocinis', r.patrocinis)}
+        ${links ? `<div class="g-fila"><span class="g-ico">${ico('repor')}</span><div><small>Publicat</small>${links}</div></div>` : ''}
+      </div>
+    </div>
+  </article>`;
+}
+function grupRepor(titol, llista) {
+  if (!llista.length) return '';
+  return `<section class="dia"><div class="dia-cap"><div class="dc-txt"><h2>${esc(titol)}</h2><span class="compte">${llista.length === 1 ? '1 reportatge' : llista.length + ' reportatges'}</span></div></div>
+    <div class="targetes">${llista.map(targetaRepor).join('')}</div></section>`;
+}
+function renderRepor() {
+  $$('#rpFiltres [data-rp]').forEach((b) => b.classList.toggle('actiu', b.dataset.rp === rp.filtre));
+  $('#rpMeus').checked = rp.meus;
+  const q = D.normal(rp.buscar);
+  const filtra = (r) =>
+    (!rp.meus || meuRepor(r)) && (!q || q.split(' ').every((p) => D.normal([r.nom, r.edita, r.tipus, r.notes, r.grafisme, r.dataText].join(' ')).includes(p)));
+  const totes = reportatges().filter(filtra);
+  if (!repor) {
+    $('#rpLlista').innerHTML = `<p class="buit">${cfg.fulla ? '⏳ Carregant els reportatges…' : ''}</p>`;
+    return;
+  }
+  const perData = (a, b) => (b.data || '').localeCompare(a.data || '') || b.fila - a.fila;
+  let h = '';
+  if (rp.filtre === 'actius' || rp.filtre === 'tots') {
+    h += grupRepor('En edició', totes.filter((r) => r.estat === 'edicio'));
+    h += grupRepor('Pendents', totes.filter((r) => r.estat === 'pendent'));
+  }
+  if (rp.filtre === 'fet' || rp.filtre === 'tots') {
+    const fets = totes.filter((r) => r.estat === 'fet').sort(perData);
+    h += grupRepor('Fets', fets.slice(0, q ? 300 : 150));
+    if (fets.length > (q ? 300 : 150)) h += '<p class="buit">Es mostren els més recents. Fes servir el cercador per trobar-ne d’altres.</p>';
+  }
+  $('#rpLlista').innerHTML = h || `<p class="buit">${rp.filtre === 'actius' ? 'No hi ha cap reportatge per fer. 👏' : 'No s’ha trobat cap reportatge.'}</p>`;
+}
+$('#rpFiltres').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-rp]');
+  if (!b) return;
+  rp.filtre = b.dataset.rp;
+  renderRepor();
+});
+$('#rpMeus').addEventListener('change', (e) => {
+  if (e.target.checked && !cfg.alies) {
+    e.target.checked = false;
+    toast('Primer posa com surts a la fulla (Configuració)');
+    return mostrarVista('config');
+  }
+  rp.meus = cfg.rpMeus = e.target.checked;
+  desarCfg();
+  renderRepor();
+});
+$('#rpBuscar').addEventListener('input', (e) => {
+  clearTimeout(buscarT);
+  buscarT = setTimeout(() => ((rp.buscar = e.target.value.trim()), renderRepor()), 200);
+});
+
 // ---------- Taula ----------
 function renderTaula() {
   const [y, m] = tau.mes.split('-').map(Number);
@@ -472,6 +580,7 @@ function pintar() {
   else if (vista === 'mes') renderMes();
   else if (vista === 'taula') renderTaula();
   else if (vista === 'config') renderConfig();
+  else if (vista === 'repor') renderRepor();
   else if (vista === 'admin' && typeof Admin !== 'undefined') Admin.render();
 }
 $('#menu').addEventListener('click', (e) => {
@@ -775,7 +884,7 @@ document.addEventListener('change', async (e) => {
   }
 });
 if ('serviceWorker' in navigator && !hasApi)
-  navigator.serviceWorker.addEventListener('message', (e) => e.data && e.data.obrirDia && anarDia(e.data.obrirDia));
+  navigator.serviceWorker.addEventListener('message', (e) => e.data && (e.data.obrirVista ? mostrarVista(e.data.obrirVista) : e.data.obrirDia && anarDia(e.data.obrirDia)));
 
 // ---------- Benvinguda i connexió ----------
 function demanarBenvinguda(canviarFulla) {
@@ -984,8 +1093,10 @@ function llegirHash() {
   }
   const d = /dia=(\d{4}-\d{2}-\d{2})/.exec(h);
   if (d) anarDia(d[1]);
+  const v = /vista=(repor|mes|agenda)/.exec(h);
+  if (v) mostrarVista(v[1]);
   // A l'iPhone es deixa l'enllaç perquè «Afegeix a la pantalla d'inici» el conservi
-  if (/dia=/.test(h) || (f && !esIOS)) history.replaceState(null, '', location.pathname + location.search);
+  if (/dia=|vista=/.test(h) || (f && !esIOS)) history.replaceState(null, '', location.pathname + location.search);
 }
 window.addEventListener('hashchange', () => {
   llegirHash();

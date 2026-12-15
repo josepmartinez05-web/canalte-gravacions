@@ -15,6 +15,9 @@ Calendari **només de lectura** de totes les gravacions apuntades a la fulla de 
   la fulla no es toca). Es guarda a `canalte/{clau}/canvis`.
 - **Enviar un avís personalitzat** al mòbil d'una persona (o de tothom) des de l'app de l'ordinador
   (*Configuració → Enviar un avís al mòbil*). Cal posar-hi una vegada la clau `VAPID_PRIVADA`; queda xifrada només en aquell ordinador.
+- **Reportatges**: la pestanya «Control Reportatges i Especials» (per fer, en edició, fets), amb «Només els meus».
+  Quan s'assigna un reportatge a algú (columna EDITA), li arriba un avís al mòbil
+  (`.github/workflows/avis-reportatges.yml`, el llança l'script de la fulla quan canvia la pestanya).
 - Vistes: *Agenda* (per dies, amb cercador i «Sense marcar»), *Mes* i *Taula*.
 
 ## Administració i accés

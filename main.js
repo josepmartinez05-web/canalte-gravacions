@@ -49,7 +49,7 @@ app.on('second-instance', () => {
 
 // Llegir la fulla (des d'aquí no hi ha limitacions del navegador)
 ipcMain.handle('fulla:llegir', async (_e, url) => {
-  if (!/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[a-zA-Z0-9_-]+\/export\?format=csv&gid=0$/.test(url)) throw new Error('Enllaç no vàlid');
+  if (!/^https:\/\/docs\.google\.com\/spreadsheets\/d\/[a-zA-Z0-9_-]+\/export\?format=csv&gid=\d+$/.test(url)) throw new Error('Enllaç no vàlid');
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 60000);
   try {

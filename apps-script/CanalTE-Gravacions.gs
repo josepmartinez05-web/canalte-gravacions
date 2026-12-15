@@ -21,6 +21,7 @@ var CANALTE = {
   minuts: 10,
   repo: 'josepmartinez05-web/canalte-gravacions',
   horaAvis: 8,
+  gidReportatges: 1801376764, // pestanya «Control Reportatges i Especials»
 };
 
 // Menú a la fulla
@@ -97,7 +98,8 @@ function assegurarAvisImmediat_() {
 }
 function enEditar(e) {
   try {
-    if (e && e.range && e.range.getSheet().getName() !== CANALTE.pestanya) return;
+    var full = e && e.range && e.range.getSheet();
+    if (full && full.getName() !== CANALTE.pestanya && full.getSheetId() !== CANALTE.gidReportatges) return;
   } catch (err) {}
   var props = PropertiesService.getScriptProperties();
   if (!props.getProperty('GITHUB_TOKEN')) return;
@@ -127,6 +129,20 @@ function rellotgeAvisos_(gravacions) {
   // Avís del matí: una vegada al dia, de 8:00 a 9:30
   if (minuts >= CANALTE.horaAvis * 60 && minuts <= CANALTE.horaAvis * 60 + 90 && props.getProperty('MATI') !== dia) {
     if (llancar_('avisos.yml', { mode: 'programat' })) props.setProperty('MATI', dia);
+  }
+  // Reportatges: si ha canviat qui edita algun reportatge, que GitHub avisi les persones noves
+  try {
+    var fr = SpreadsheetApp.getActive().getSheets().filter(function (f) {
+      return f.getSheetId() === CANALTE.gidReportatges;
+    })[0];
+    if (fr && fr.getLastRow() > 0) {
+      var v = fr.getRange(1, 1, fr.getLastRow(), 9).getDisplayValues();
+      var txt = v.map(function (r) { return [r[0], r[2], r[3], r[4], r[8]].join('|'); }).join('\n');
+      var firma = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, txt, Utilities.Charset.UTF_8));
+      if (firma !== props.getProperty('REPOR_SIG') && llancar_('avis-reportatges.yml')) props.setProperty('REPOR_SIG', firma);
+    }
+  } catch (err) {
+    console.log('Reportatges: ' + err);
   }
   // Avís 1 hora abans: només si hi ha alguna gravació d'aquí a 0–72 minuts
   var properes = gravacions.filter(function (g) {
@@ -288,7 +304,7 @@ function actualitzar() {
     if (m) return m[1];
     return /^[a-zA-Z0-9_-]{20,}$/.test(t) ? t : null;
   }
-  const urlCSV = (id) => `https://docs.google.com/spreadsheets/d/${id}/export?format=csv&gid=0`;
+  const urlCSV = (id, gid) => `https://docs.google.com/spreadsheets/d/${id}/export?format=csv&gid=${gid || 0}`;
 
   // "dijous 20 d'agost del 2026" -> "2026-08-20"
   function dataDe(v) {
@@ -443,6 +459,37 @@ function actualitzar() {
     return `${NOMS_DIA[d.getDay()]} ${d.getDate()} ${NOMS_MES_DE[d.getMonth()]}${ambAny ? ' de ' + d.getFullYear() : ''}`;
   }
 
+  // ---------- Pestanya «Control Reportatges i Especials» ----------
+  // Columnes: A TIPUS · B DURACIÓ · C DATA (aammdd) · D NOM · E EDITA · F GRAFISME · G PATROCINIS · H NOTES
+  //           I FET (buit = pendent, «EDICIÓ», «FET») · J YOUTUBE · K DELTA.CAT · L ENLLAÇ
+  function llegirReportatges(files) {
+    const out = [];
+    const vistos = new Map();
+    let capcalera = false;
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      const c = (n) => net(f[n]);
+      if (!capcalera) {
+        if (/^tipus$/i.test(c(0)) && /^nom$/i.test(c(3))) capcalera = true;
+        continue;
+      }
+      const r = {
+        fila: i + 1, tipus: c(0), durada: c(1), dataText: c(2), nom: c(3), edita: c(4), grafisme: c(5),
+        patrocinis: c(6), notes: c(7), fet: c(8), youtube: c(9), delta: c(10), enllac: c(11),
+      };
+      if (!r.nom && !r.tipus) continue;
+      const m = r.dataText.match(/^(\d{2})(\d{2})(\d{2})$/);
+      r.data = m ? `20${m[1]}-${m[2]}-${m[3]}` : '';
+      r.estat = /^fet/i.test(r.fet) ? 'fet' : /edici/i.test(r.fet) ? 'edicio' : 'pendent';
+      const base = 'r' + hash([normal(r.tipus), normal(r.nom), r.dataText].join('|'));
+      const n = (vistos.get(base) || 0) + 1;
+      vistos.set(base, n);
+      r.id = base + (n > 1 ? '-' + n : '');
+      out.push(r);
+    }
+    return out;
+  }
+
   // Hora d'inici en minuts des de mitjanit ("16.45h" -> 1005, "10-10:30 h" -> 600). Sense hora clara: null
   function horaInici(hora) {
     const m = String(hora || '').match(/(\d{1,2})(?:\s*[:.,'h]\s*(\d{2}))?/i);
@@ -517,5 +564,5 @@ function actualitzar() {
     return { titol, cos, dia, tag: 'canalte-' + dia, total: grav.length };
   }
 
-  return { MESOS, NOMS_MES, NOMS_DIA, idFulla, urlCSV, dataDe, llegirCSV, llegirFulla, esMeva, normal, hash, clauFulla, horaInici, ubicacions, colorTipus, textSobre, iso, deIso, sumaDies, avuiMadrid, dataLlarga, textAvis, pad };
+  return { MESOS, NOMS_MES, NOMS_DIA, idFulla, urlCSV, dataDe, llegirCSV, llegirFulla, esMeva, normal, hash, clauFulla, llegirReportatges, horaInici, ubicacions, colorTipus, textSobre, iso, deIso, sumaDies, avuiMadrid, dataLlarga, textAvis, pad };
 });

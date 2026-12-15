@@ -658,3 +658,24 @@ a.mapa .i { width: 14px; height: 14px; }
 /* «No assignat» en vermell */
 .pill.qui.sense, body.tema-3 .pill.qui.sense { color: var(--vermell) !important; font-style: normal; font-weight: 700 !important; }
 .pill.qui.sense .i { color: var(--vermell) !important; }
+
+/* ---- Reportatges ---- */
+.titol-vista { margin: 0; flex-basis: 100%; font-size: 1.3rem; }
+.rp-estat { font-size: 11px; font-weight: 800; padding: 2px 9px; border-radius: 999px; }
+.rp-estat.pendent { background: var(--groc-suau); color: #a86d00; }
+.rp-estat.edicio { background: #ffe6cc; color: #c25e00; }
+.rp-estat.fet { background: var(--verd-suau); color: var(--verd); }
+.grav.repor .rp-data { font-size: 13px; white-space: nowrap; }
+.grav.repor.rp-fet { opacity: .85; }
+#rpFiltres .xip.actiu { background: var(--blau); color: #fff; border-color: var(--blau); }
+.hola-rp { margin-top: 8px !important; display: inline-flex; align-items: center; gap: 6px; background: rgba(255, 255, 255, .25); padding: 5px 12px; border-radius: 999px; cursor: pointer; font-size: 13.5px; }
+.hola-rp .i { width: 16px; height: 16px; }
+@media (min-width: 761px) { .hola-rp { display: none; } }
+@media (max-width: 760px) {
+  body.tema-3 #v-repor .eines { margin-top: 4px; padding-right: 52px; }
+  body.tema-3 .titol-vista { color: #fff; font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; }
+  body.tema-3 #v-repor .eines .cerca, body.tema-3 #v-repor .filtres { margin-right: -52px; width: calc(100% + 52px); }
+  body.tema-3 #rpFiltres .xip.actiu { background: #10222c; border-color: #10222c; color: #fff; }
+  body.tema-3 .menu button { font-size: 10.5px; padding: 6px 2px; }
+  body.tema-3 .grav.repor .g-temps { padding-left: 12px; }
+}

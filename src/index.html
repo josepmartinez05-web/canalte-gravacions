@@ -22,6 +22,7 @@
       <button data-vista="agenda" class="actiu"><span class="ico" data-ico="agenda"></span><span>Agenda</span></button>
       <button data-vista="mes"><span class="ico" data-ico="mes"></span><span>Mes</span></button>
       <button data-vista="taula"><span class="ico" data-ico="taula"></span><span>Taula</span></button>
+      <button data-vista="repor"><span class="ico" data-ico="repor"></span><span>Reportatges</span></button>
       <button data-vista="config"><span class="ico" data-ico="config"></span><span>Configuració</span></button>
       <button data-vista="admin" id="menuAdmin" class="hidden"><span class="ico" data-ico="admin"></span><span class="txt">Administració</span></button>
     </nav>
@@ -66,6 +67,21 @@
       <div class="calendari" id="mesGraella"></div>
       <div class="mes-resum" id="mesResum"></div>
       <div class="mes-dia" id="mesDia"></div>
+    </section>
+
+    <!-- REPORTATGES (pestanya «Control Reportatges i Especials») -->
+    <section class="vista" id="v-repor">
+      <div class="eines">
+        <h2 class="titol-vista">Reportatges</h2>
+        <div class="cerca"><span data-ico="cerca"></span><input type="search" id="rpBuscar" placeholder="Cercar reportatge, persona, tipus…" /></div>
+        <div class="filtres" id="rpFiltres">
+          <button class="xip actiu" data-rp="actius">Per fer</button>
+          <button class="xip" data-rp="fet">Fets</button>
+          <button class="xip" data-rp="tots">Tots</button>
+          <label class="xip"><input type="checkbox" id="rpMeus" /> Només els meus</label>
+        </div>
+      </div>
+      <div id="rpLlista" class="agenda"></div>
     </section>
 
     <!-- TAULA -->

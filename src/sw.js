@@ -58,19 +58,20 @@ self.addEventListener('push', (e) => {
       icon: 'icons/icon-192.png',
       badge: 'icons/icon-192.png',
       tag: d.tag || undefined,
-      data: { dia: d.dia || '' },
+      data: { dia: d.dia || '', vista: d.vista || '' },
     })
   );
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const dia = (e.notification.data && e.notification.data.dia) || '';
-  const url = new URL('./' + (dia ? '#dia=' + dia : ''), self.registration.scope).href;
+  const vista = (e.notification.data && e.notification.data.vista) || '';
+  const url = new URL('./' + (vista ? '#vista=' + vista : dia ? '#dia=' + dia : ''), self.registration.scope).href;
   e.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((ws) => {
       for (const w of ws) {
         if ('focus' in w) {
-          w.postMessage({ obrirDia: dia });
+          w.postMessage({ obrirDia: dia, obrirVista: vista });
           return w.focus();
         }
       }

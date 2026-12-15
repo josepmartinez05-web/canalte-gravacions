@@ -21,6 +21,7 @@ var CANALTE = {
   minuts: 10,
   repo: 'josepmartinez05-web/canalte-gravacions',
   horaAvis: 8,
+  gidReportatges: 1801376764, // pestanya «Control Reportatges i Especials»
 };
 
 // Menú a la fulla
@@ -97,7 +98,8 @@ function assegurarAvisImmediat_() {
 }
 function enEditar(e) {
   try {
-    if (e && e.range && e.range.getSheet().getName() !== CANALTE.pestanya) return;
+    var full = e && e.range && e.range.getSheet();
+    if (full && full.getName() !== CANALTE.pestanya && full.getSheetId() !== CANALTE.gidReportatges) return;
   } catch (err) {}
   var props = PropertiesService.getScriptProperties();
   if (!props.getProperty('GITHUB_TOKEN')) return;
@@ -127,6 +129,20 @@ function rellotgeAvisos_(gravacions) {
   // Avís del matí: una vegada al dia, de 8:00 a 9:30
   if (minuts >= CANALTE.horaAvis * 60 && minuts <= CANALTE.horaAvis * 60 + 90 && props.getProperty('MATI') !== dia) {
     if (llancar_('avisos.yml', { mode: 'programat' })) props.setProperty('MATI', dia);
+  }
+  // Reportatges: si ha canviat qui edita algun reportatge, que GitHub avisi les persones noves
+  try {
+    var fr = SpreadsheetApp.getActive().getSheets().filter(function (f) {
+      return f.getSheetId() === CANALTE.gidReportatges;
+    })[0];
+    if (fr && fr.getLastRow() > 0) {
+      var v = fr.getRange(1, 1, fr.getLastRow(), 9).getDisplayValues();
+      var txt = v.map(function (r) { return [r[0], r[2], r[3], r[4], r[8]].join('|'); }).join('\n');
+      var firma = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, txt, Utilities.Charset.UTF_8));
+      if (firma !== props.getProperty('REPOR_SIG') && llancar_('avis-reportatges.yml')) props.setProperty('REPOR_SIG', firma);
+    }
+  } catch (err) {
+    console.log('Reportatges: ' + err);
   }
   // Avís 1 hora abans: només si hi ha alguna gravació d'aquí a 0–72 minuts
   var properes = gravacions.filter(function (g) {

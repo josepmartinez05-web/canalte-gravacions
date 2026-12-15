@@ -1,0 +1,69 @@
+// Avís de reportatges: quan a la pestanya «Control Reportatges i Especials» s'assigna un reportatge
+// a algú (columna EDITA) i encara no està fet, li arriba un avís al mòbil.
+// El llança l'script de la fulla quan canvia aquesta pestanya (i GitHub, de reserva, de tant en tant).
+//
+// Recorda a qui s'ha avisat de cada reportatge (fitxer ESTAT, que GitHub conserva a la memòria cau).
+// La primera vegada només apunta l'estat actual, sense avisar, perquè no arribin centenars d'avisos.
+const fs = require('fs');
+const path = require('path');
+const { D, C, llistarSubs, enviar, configAvisos } = require('./comu.js');
+
+const fitxerEstat = process.env.ESTAT || path.join(__dirname, '..', '.estat', 'reportatges.json');
+function llegirEstat() {
+  try {
+    return JSON.parse(fs.readFileSync(fitxerEstat, 'utf8'));
+  } catch (_) {
+    return null;
+  }
+}
+function guardarEstat(e) {
+  fs.mkdirSync(path.dirname(fitxerEstat), { recursive: true });
+  fs.writeFileSync(fitxerEstat, JSON.stringify(e));
+}
+
+async function main() {
+  const id = D.idFulla(process.env.FULLA);
+  if (!id) throw new Error('Falta el secret FULLA.');
+  if (!process.env.VAPID_PRIVADA) throw new Error('Falta el secret VAPID_PRIVADA.');
+  const r = await fetch(D.urlCSV(id, C.gidReportatges));
+  if (!r.ok) throw new Error('No es pot llegir la pestanya de reportatges: ' + r.status);
+  const llista = D.llegirReportatges(D.llegirCSV(await r.text()));
+  console.log(`${llista.length} reportatges · ${llista.filter((x) => x.estat !== 'fet').length} per fer`);
+
+  const ara = {};
+  for (const x of llista) if (x.edita && x.estat !== 'fet') ara[x.id] = D.normal(x.edita);
+  const abans = llegirEstat();
+  guardarEstat(ara);
+  if (!abans) return console.log('Primera vegada: s’apunta l’estat actual sense avisar.');
+
+  // Nous encàrrecs: reportatge per fer amb una persona que abans no hi era
+  const nous = llista.filter((x) => ara[x.id] && abans[x.id] !== ara[x.id]);
+  console.log(`Encàrrecs nous: ${nous.length}`);
+  if (!nous.length) return;
+
+  const clau = await D.clauFulla(id);
+  if (!(await configAvisos(clau)).hora) return console.log('Els avisos personals estan aturats des de l’administració.');
+  const subs = (await llistarSubs(clau)).filter((s) => s.alies);
+  let enviats = 0;
+  for (const x of nous) {
+    for (const s of subs.filter((s) => D.esMeva({ grava: x.edita }, s.alies))) {
+      const avis = {
+        titol: `🎬 Reportatge per editar${x.tipus ? ': ' + x.tipus : ''}`,
+        cos: [x.nom, x.durada && '⏱ ' + x.durada, x.notes && '📝 ' + x.notes].filter(Boolean).join('\n').slice(0, 600),
+        dia: '',
+        vista: 'repor',
+        tag: 'canalte-repor-' + x.id,
+      };
+      if (await enviar(s, avis, 24 * 3600)) {
+        enviats++;
+        console.log(`→ ${s.nom}: ${x.nom}`);
+      }
+    }
+  }
+  console.log(`Enviats: ${enviats}`);
+}
+
+main().catch((e) => {
+  console.error('❌ ' + (e.message || e));
+  process.exit(1);
+});
