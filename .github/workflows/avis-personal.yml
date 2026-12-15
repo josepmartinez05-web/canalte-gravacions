@@ -1,0 +1,43 @@
+# Avís personalitzat al mòbil d'unes persones concretes (o de tothom).
+name: Avís personalitzat
+
+on:
+  workflow_dispatch:
+    inputs:
+      persones:
+        description: 'A qui (com surten a la fulla, separats per comes) o «tothom»'
+        required: true
+      titol:
+        description: 'Títol'
+        default: '📣 CanalTE Gravacions'
+      missatge:
+        description: 'Missatge'
+        required: true
+      vista:
+        description: 'Pantalla que s’obre en tocar-lo (agenda, mes, repor) — opcional'
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  avis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instal·lar web-push
+        run: npm install --prefix "$RUNNER_TEMP/wp" --no-save web-push@3
+      - name: Enviar
+        env:
+          FULLA: ${{ secrets.FULLA }}
+          VAPID_PRIVADA: ${{ secrets.VAPID_PRIVADA }}
+          NODE_PATH: ${{ runner.temp }}/wp/node_modules
+          PERSONES: ${{ inputs.persones }}
+          TITOL: ${{ inputs.titol }}
+          COS: ${{ inputs.missatge }}
+          VISTA: ${{ inputs.vista }}
+        run: node scripts/avis-personal.js
